@@ -54,3 +54,7 @@ Datum svátku je kalendářní den. Odpočet používá LocalDate, nikoliv děle
 
 - [Room](https://developer.android.com/training/data-storage/room)
 - [Datová vrstva](https://developer.android.com/topic/architecture/data-layer)
+
+## Výsledek ověření
+
+Podrobný záznam testů a omezení: [OVERENI.md](OVERENI.md).
