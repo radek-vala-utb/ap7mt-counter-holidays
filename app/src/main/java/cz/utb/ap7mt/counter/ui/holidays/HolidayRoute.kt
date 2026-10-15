@@ -19,7 +19,7 @@ import java.time.ZonedDateTime
 fun HolidayRoute() {
     val app = LocalContext.current.applicationContext as CounterApplication
     val model: HolidayViewModel = viewModel(factory = viewModelFactory {
-        initializer { HolidayViewModel(app.holidayApi) }
+        initializer { HolidayViewModel(app.holidayRepository, app.holidayPreferences) }
     })
     val ui by model.ui.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.onVisible() }
