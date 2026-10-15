@@ -21,6 +21,8 @@ android {
     buildFeatures { compose = true }
 }
 dependencies {
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.serialization)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

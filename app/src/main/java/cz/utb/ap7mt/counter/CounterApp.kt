@@ -25,11 +25,13 @@ fun CounterApp() {
     Column(Modifier.fillMaxSize()) {
         Text("CounterApp", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
         PrimaryTabRow(selectedTabIndex = selectedTab) {
-            listOf("Počítadlo", "Historie").forEachIndexed { index, title ->
+            listOf("Počítadlo", "Historie", "Svátky").forEachIndexed { index, title ->
                 Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
             }
         }
-        if (ui.loading) {
+        if (selectedTab == 2) {
+            cz.utb.ap7mt.counter.ui.holidays.HolidayRoute()
+        } else if (ui.loading) {
             CircularProgressIndicator(Modifier.padding(24.dp))
         } else if (ui.error != null) {
             Text(ui.error.orEmpty(), Modifier.padding(24.dp))

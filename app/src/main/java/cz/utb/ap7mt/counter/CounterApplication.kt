@@ -7,5 +7,6 @@ import androidx.datastore.preferences.preferencesDataStore
 val Context.counterDataStore by preferencesDataStore(name = "counter")
 
 class CounterApplication : Application() {
+    val holidayApi by lazy { cz.utb.ap7mt.counter.data.remote.createHolidayApi() }
     val counterRepository by lazy { CounterRepository(counterDataStore) }
 }
