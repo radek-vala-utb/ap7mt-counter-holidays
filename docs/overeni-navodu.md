@@ -1,4 +1,25 @@
-# Ověření rozšířených návodů
+# Ověření návodů
+
+## Úprava pro samostatné studium – 27. 11. 2026
+
+Návody CV5 a CV7 jsou rozdělené na menší kroky. Dlouhé třídy se skládají z kostry a metod; konfigurace se doplňuje do existujících souborů. Kompletní automatické testy jsou v doplňcích [CV5](cv05-testy.md) a [CV7](cv07-testy.md). Předchozí záznam níže popisuje starší podobu dokumentace s celými soubory.
+
+Z výchozích větví byly v dočasných složkách znovu složeny oba projekty podle nových návodů včetně doplňků. Kontrola zahrnula kostry, vložení metod, dílčí změny konfigurace, úpravu obrazovky/factory a náhradu starých testů. Výsledky odpovídají referenčním větvím (bez ohledu na bílé znaky a pořadí importů či položek závislostí).
+
+| Návod | Pokryté změněné soubory milníku | Lokální testy | Sestavení, lint a překlad testů pro zařízení |
+| --- | --- | --- | --- |
+| CV5 | 13 | 5 úspěšných | Úspěšné |
+| CV7 | 15 včetně generovaného Room schématu | 8 úspěšných | Úspěšné |
+
+Použitý příkaz v obou rekonstruovaných projektech:
+
+```bash
+./gradlew assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest
+```
+
+JDK 25 z Android Studia, Gradle Wrapper 9.6.0 a Android SDK 37. Chybějící závislosti bylo nutné stáhnout; následně oba běhy skončily `BUILD SUCCESSFUL`. Lint nemá chyby, ponechává upozornění původního projektu. Testy na zařízení ani ruční offline scénáře nebyly při této úpravě znovu spuštěny; `assembleDebugAndroidTest` ověřuje pouze jejich překlad. Aplikační kód se neměnil.
+
+## Předchozí ověření – 16. 10. 2026
 
 Datum: 16. 10. 2026.
 

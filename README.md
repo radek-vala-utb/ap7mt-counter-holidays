@@ -1,6 +1,6 @@
 # AP7MT – CounterApp a odpočet do svátku
 
-Druhý výukový repozitář navazuje na hotové počítadlo. Přidává záložku Svátky s REST API a následně lokální databází. V každém návodu najdete celý kód jednotlivých souborů, vysvětlení a kontrolní scénáře.
+Druhý výukový repozitář navazuje na hotové počítadlo. Přidává záložku Svátky s REST API a následně lokální databází. Návody obsahují postup, vysvětlení a kontrolní scénáře. Room skládáme po menších částech; podrobné testy mají vlastní doplněk.
 
 ## Naklonování a návaznost
 
@@ -36,7 +36,7 @@ Následující návody jsou přiložené pro kontext, ale jejich výchozí a cí
 
 ## Jak číst návody a pracovat s kódem
 
-Každý návod obsahuje cíl, výchozí a cílovou větev, stručný přehled a podrobnou realizaci s kódem. Bloky označené cestou k souboru představují celý obsah k vložení. Existující soubor nahraďte; nový vytvořte ve správném balíčku. Nevkládejte novou třídu pod starou ani nespojujte dvě definice téže funkce.
+Návody uvádějí výchozí a výslednou větev, postup a kontrolu. V CV5 a CV7 skládáme delší třídy po částech. U každého bloku je uvedeno, zda jde o **celý soubor**, **kostru**, nebo **část k vložení** a kam patří. V ostatních návodech blok s cestou představuje celý soubor. Nevytvářejte druhou definici stejné třídy nebo funkce.
 
 Výchozí větev obsahuje stav před cvičením, cílová referenční větev hotové řešení. Pro vlastní práci si založte `student/...`. Pokud pokračujete ve svém funkčním řešení, další větev založte z něj. Přepnutí na referenční větev je alternativa, když potřebujete známý výchozí bod.
 
@@ -144,6 +144,15 @@ git diff origin/holidays_api..origin/holidays_repository_room -- app gradle
 - [OpenHolidays API](https://www.openholidaysapi.org/en/)
 - [Room](https://developer.android.com/training/data-storage/room)
 - [Datová vrstva Android](https://developer.android.com/topic/architecture/data-layer)
+
+## Samostatné studium persistence
+
+Postupujte po očíslovaných krocích a zastavujte se u průběžných kontrol. Nejdříve zprovozněte ukládání, potom otevřete doplněk s automatickými testy:
+
+- [CV5 – DataStore: postup](docs/cv05-datastore.md) · [testy](docs/cv05-testy.md)
+- [CV7 – Room: postup](docs/cv07-holidays-room.md) · [testy](docs/cv07-testy.md)
+
+CV5 patří do prvního repozitáře. Room v CV7 ukládá svátky; historie počítadla zůstává v DataStore.
 
 ## Ověření návodů
 
