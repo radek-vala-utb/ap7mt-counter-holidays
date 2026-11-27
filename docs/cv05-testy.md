@@ -5,7 +5,7 @@
 [Zpět na postup](cv05-datastore.md). Tento doplněk otevřete po dokončení aplikace. Testy jsou uvedené jako celé soubory.
 
 
-Vytvořte dva lokální testovací soubory v `src/test` a jeden test obrazovky v `src/androidTest`. Starý CounterViewModelTest z předchozí větve následně odstraňte podle samostatné části níže.
+Vytvořte tři lokální testovací soubory v `src/test` a jeden test obrazovky v `src/androidTest`. Starý CounterViewModelTest z předchozí větve následně odstraňte podle samostatné části níže.
 
 **Vytvořte nový soubor `app/src/test/java/cz/utb/ap7mt/counter/CounterStateTest.kt`:**
 
@@ -46,9 +46,8 @@ class CounterStateTest {
 ```kotlin
 package cz.utb.ap7mt.counter
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataStoreFactory
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -60,18 +59,19 @@ class CounterRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test fun roundTripAndConcurrentUpdates() = runBlocking {
-        val file = folder.newFolder().resolve("test.preferences_pb")
+        val file = folder.newFolder().resolve("test.json")
         val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val store = PreferenceDataStoreFactory.create(scope = firstScope) { file }
+        val store = DataStoreFactory.create(serializer = CounterStateSerializer, scope = firstScope) { file }
         val repository = CounterRepository(store)
-        val name = "A | B ;;; \"Citace\"".replace("\\", "")
+        assertEquals(CounterState(), repository.state.first())
+        val name = "A | B ;;; \"Citace\""
         repository.update { it.copy(name = name) }
         coroutineScope { repeat(30) { launch { repository.update { it.increment() } } } }
         repository.update { it.save("id", 12).copy(name = "Rozepsané", count = 4) }
         firstScope.coroutineContext[Job]!!.cancelAndJoin()
         val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val reopened = CounterRepository(PreferenceDataStoreFactory.create(scope = secondScope) { file })
+            val reopened = CounterRepository(DataStoreFactory.create(serializer = CounterStateSerializer, scope = secondScope) { file })
             val state = reopened.state.first()
             assertEquals(30, state.history.single().value)
             assertEquals(name, state.history.single().name)
@@ -84,14 +84,46 @@ class CounterRepositoryTest {
 
     @Test fun corruptJsonIsNotOverwritten() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val store = PreferenceDataStoreFactory.create(scope = scope) { folder.newFolder().resolve("bad.preferences_pb") }
-        val key = stringPreferencesKey("counter_state")
+        val file = folder.newFolder().resolve("bad.json")
+        file.writeText("not json")
+        val store = DataStoreFactory.create(serializer = CounterStateSerializer, scope = scope) { file }
         try {
-            store.edit { it[key] = "not json" }
             val result = runCatching { CounterRepository(store).update { CounterState() } }
-            assertTrue(result.isFailure)
-            assertEquals("not json", store.data.first()[key])
+            assertTrue(result.exceptionOrNull() is CorruptionException)
+            assertEquals("not json", file.readText())
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
+    }
+}
+```
+
+**Soubor `app/src/test/java/cz/utb/ap7mt/counter/CounterStateSerializerTest.kt` – celý obsah:**
+
+<!-- source-file: app/src/test/java/cz/utb/ap7mt/counter/CounterStateSerializerTest.kt -->
+```kotlin
+package cz.utb.ap7mt.counter
+
+import androidx.datastore.core.CorruptionException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class CounterStateSerializerTest {
+    @Test fun defaultsAndUnknownFields() = runBlocking {
+        assertEquals(CounterState(), CounterStateSerializer.defaultValue)
+        val json = """{"name":"Knihy","futureField":true}"""
+        val state = CounterStateSerializer.readFrom(json.byteInputStream())
+        assertEquals(CounterState(name = "Knihy"), state)
+    }
+
+    @Test fun rejectsNegativeValues() = runBlocking {
+        val invalid = listOf(
+            """{"count":-1}""",
+            """{"history":[{"id":"id","name":"N","value":-1,"createdAt":0}]}""",
+        )
+        for (json in invalid) {
+            val result = runCatching { CounterStateSerializer.readFrom(json.byteInputStream()) }
+            assertTrue(result.exceptionOrNull() is CorruptionException)
+        }
     }
 }
 ```
@@ -131,7 +163,9 @@ class CounterAppTest {
 
 `CounterStateTest` ověřuje číselné hranice, vytvoření snímku s resetem formuláře a omezení historie na sto položek. Nepotřebuje Android.
 
-`CounterRepositoryTest` používá skutečný DataStore v dočasné složce. Ověřuje souběžné přírůstky, JSON s nestandardními znaky, zavření původního úložiště a obnovení dat novou instancí. Původní scope se před znovuotevřením ukončí; dva aktivní DataStore pro jeden soubor bychom vytvářet neměli. Druhý test vloží neplatný JSON a kontroluje, že neúspěšná změna původní obsah nepřepíše.
+`CounterRepositoryTest` používá skutečný DataStore v dočasné složce. Ověřuje souběžné přírůstky, JSON s nestandardními znaky, zavření původního úložiště a obnovení dat novou instancí. Původní scope se před znovuotevřením ukončí; dva aktivní DataStore pro jeden soubor bychom vytvářet neměli. Druhý test připraví soubor s neplatným JSON a kontroluje, že neúspěšná změna původní obsah nepřepíše.
+
+`CounterStateSerializerTest` ověřuje výchozí hodnotu, doplnění chybějících polí, ignorování neznámých polí a odmítnutí záporného počítadla i položky historie.
 
 `CounterAppTest` běží v Androidu a obsluhuje skutečné UI: zadání názvu, přírůstky, uložení, přepnutí záložky a smazání snímku. `createAndroidComposeRule` spustí MainActivity; `waitUntil` počká na načtení formuláře. Test vytváří vlastní rozpoznatelný název, aby nebyl závislý na jiném uloženém snímku.
 

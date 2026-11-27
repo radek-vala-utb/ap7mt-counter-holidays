@@ -1,5 +1,9 @@
 # Ověření návodů
 
+## Aktualizace přiloženého CV5 – 27. 11. 2026
+
+Přiložené CV5 a jeho testovací doplněk byly sjednoceny s prvním repozitářem: používají typovaný DataStore s JSON serializérem. Rekonstrukce v prvním repozitáři prošla sestavením, 7 lokálními testy, lintem a překladem testů pro zařízení. CV5 se realizuje pouze v prvním repozitáři; aplikační kód tohoto druhého repozitáře a postup CV7 se při této změně neměnily.
+
 ## Úprava pro samostatné studium – 27. 11. 2026
 
 Návody CV5 a CV7 jsou rozdělené na menší kroky. Dlouhé třídy se skládají z kostry a metod; konfigurace se doplňuje do existujících souborů. Kompletní automatické testy jsou v doplňcích [CV5](cv05-testy.md) a [CV7](cv07-testy.md). Předchozí záznam níže popisuje starší podobu dokumentace s celými soubory.

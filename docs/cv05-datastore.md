@@ -4,7 +4,9 @@
 
 Po ukončení aplikace se dnes ztratí rozepsaný název, hodnota i historie. Přidáme **persistenci**, tedy uložení na disk a načtení při dalším spuštění. Otočení displeje už řeší ViewModel; nyní potřebujeme přežít i ukončení procesu.
 
-Použijeme **Preferences DataStore**: úložiště dvojic klíč–hodnota. Pod jedním klíčem uložíme malý stav počítadla jako JSON, tedy textový zápis objektu. Je to výukové zjednodušení s nejvýše 100 snímky; pro rozsáhlou historii by byla vhodnější databáze.
+Použijeme **typovaný DataStore**, konkrétně `DataStore<CounterState>`. Ukládá celý stav počítadla včetně seznamu snímků. Vlastní serializér jej převede na JSON, tedy textový zápis objektu. Pro tuto malou historii s nejvýše 100 snímky to stačí; pro rozsáhlou historii by byla vhodnější databáze.
+
+Typovaný DataStore může používat JSON i Protocol Buffers. Zde zůstaneme u Kotlin datových tříd a JSON; `.proto` soubor nepotřebujeme.
 
 ## 1. Připravte projekt
 
@@ -22,11 +24,19 @@ Před přepnutím uložte rozpracované změny do commitu. Existující students
 
 Všechny cesty jsou od kořene projektu. Kotlin soubory vytvářejte pod `app/src/main/java/cz/utb/ap7mt/counter/`; podbalíček odpovídá řádku `package`. V Android Studiu použijte **New → Kotlin Class/File**.
 
-**Celý obsah** znamená nahradit soubor. **Kostra** znamená nejprve nahradit soubor a potom do ní postupně vložit uvedené části před poslední `}`. Importy patří nahoru za `package`. V Gradle a TOML přidávejte řádky do existujících sekcí, nevytvářejte je podruhé. Mezi navazujícími kroky může IDE hlásit dosud chybějící metody; místa vhodná ke spuštění jsou označena jako **Kontrola**.
+**Celý obsah** znamená nahradit soubor. **Kostra** znamená nejprve nahradit soubor a potom do ní postupně vložit uvedené části před poslední `}` třídy nebo objektu. Importy patří nahoru za `package`. V Gradle a TOML přidávejte řádky do existujících sekcí, nevytvářejte je podruhé. Mezi navazujícími kroky může IDE hlásit dosud chybějící metody; místa vhodná ke spuštění jsou označena jako **Kontrola**.
 
 ## 2. Přidejte knihovny
 
-V `gradle/libs.versions.toml` doplňte do **`[libraries]`**:
+V `gradle/libs.versions.toml` v sekci **`[versions]`** přejmenujte `datastorePreferences` na `datastore`; číslo verze ponechte `1.2.1`.
+
+V sekci **`[libraries]`** nahraďte existující řádek `androidx-datastore-preferences = ...` tímto:
+
+```toml
+androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
+```
+
+Do téže sekce **`[libraries]`** doplňte:
 
 ```toml
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleRuntimeKtx" }
@@ -49,13 +59,13 @@ V **`app/build.gradle.kts`** do `plugins` přidejte:
 Do `dependencies` téhož souboru přidejte:
 
 ```kotlin
-    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.datastore)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation(libs.kotlinx.coroutines.test)
 ```
 
-Alias DataStore i verze Kotlinu jsou už v katalogu připravené. Serializace převádí objekt na JSON a zpět; plugin k tomu vygeneruje potřebný kód. Lifecycle knihovna umožní bezpečně číst stav v Compose.
+Používáme knihovnu `datastore`, která pracuje přímo s objekty. Serializace převádí objekt na JSON a zpět; plugin k tomu vygeneruje potřebný kód. Lifecycle knihovna umožní bezpečně číst stav v Compose.
 
 **Kontrola:** Klikněte na **Sync Now**. Před dalšími kroky musí synchronizace projít.
 
@@ -89,59 +99,85 @@ data class CounterState(
 
 `CounterState` sdružuje celý ukládaný stav. `copy(...)` vytvoří jeho upravenou kopii. `save` přidá snímek na začátek historie, ponechá posledních 100 a vyprázdní formulář. Prázdný název neuloží.
 
-## 4. Složte úložiště po částech
+## 4. Naučte DataStore číst a zapisovat JSON
 
-**Repository** je třída, která schová čtení a zápis. ViewModel díky ní nemusí znát klíče ani JSON.
+**Serializér** propojí Kotlin objekt a obsah souboru: `readFrom` čte JSON, `writeTo` zapisuje JSON. Hodnota `defaultValue` se použije, pokud soubor při prvním spuštění ještě neexistuje.
 
-**Soubor `app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt` – nejprve nahraďte celý obsah touto kostrou:**
+**Soubor `app/src/main/java/cz/utb/ap7mt/counter/CounterStateSerializer.kt` – nejprve vytvořte tuto kostru:**
 
-<!-- source-base: app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt -->
+<!-- source-base: app/src/main/java/cz/utb/ap7mt/counter/CounterStateSerializer.kt -->
 ```kotlin
 package cz.utb.ap7mt.counter
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.*
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.Serializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.InputStream
+import java.io.OutputStream
 
-/** DataStore is created once by the application; tests can supply a temporary store. */
-class CounterRepository(private val store: DataStore<Preferences>) {
-    private val key = stringPreferencesKey("counter_state")
+object CounterStateSerializer : Serializer<CounterState> {
+    override val defaultValue = CounterState()
     private val json = Json { ignoreUnknownKeys = true }
 }
 ```
 
-**Převeďte uložený text na stav.** Vložte dovnitř třídy před její poslední `}`:
+**Přidejte čtení.** Metodu vložte dovnitř objektu před jeho poslední `}`:
 
-<!-- source-insert: app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt -->
+<!-- source-insert: app/src/main/java/cz/utb/ap7mt/counter/CounterStateSerializer.kt -->
 ```kotlin
-    private fun decode(raw: String?): CounterState {
-        val state = raw?.let { json.decodeFromString<CounterState>(it) } ?: CounterState()
-        require(state.count >= 0 && state.history.all { it.value >= 0 }) { "Záporné počítadlo v uložených datech" }
+    override suspend fun readFrom(input: InputStream): CounterState {
+        val state = try {
+            json.decodeFromString<CounterState>(input.readBytes().decodeToString())
+        } catch (exception: SerializationException) {
+            throw CorruptionException("Uložená data nejsou platný JSON počítadla.", exception)
+        }
+        if (state.count < 0 || state.history.any { it.value < 0 }) {
+            throw CorruptionException("Uložené počítadlo obsahuje zápornou hodnotu.")
+        }
         return state
     }
-    val state: Flow<CounterState> = store.data.map { decode(it[key]) }
 ```
 
-`decode` při prvním spuštění vrátí prázdný stav, protože uložený text ještě neexistuje (`null`). Neplatná data ohlásí chybou. `state` je **Flow**, zdroj postupně přicházejících hodnot.
+`ignoreUnknownKeys` dovolí přečíst i JSON s dalšími poli. Poškozený JSON nebo zápornou hodnotu ohlásíme jako `CorruptionException`; nesmíme je tiše nahradit prázdnou historií. Výchozí stav slouží pro chybějící soubor, nikoli pro poškozený.
 
-**Přidejte zápis změny.** Vložte dovnitř třídy před její poslední `}`:
+**Přidejte zápis.** Opět vložte před poslední `}` objektu:
 
-<!-- source-insert: app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt -->
+<!-- source-insert: app/src/main/java/cz/utb/ap7mt/counter/CounterStateSerializer.kt -->
 ```kotlin
-    suspend fun update(transform: (CounterState) -> CounterState) {
-        store.edit { preferences ->
-            // Read and change inside the same transaction: no lost increments.
-            preferences[key] = json.encodeToString(transform(decode(preferences[key])))
-        }
+    override suspend fun writeTo(t: CounterState, output: OutputStream) {
+        output.write(json.encodeToString(t).encodeToByteArray())
     }
 ```
 
-`update` přijímá funkci `transform`, například „zvyš hodnotu o jedna“. Uvnitř `edit` načte dosavadní stav, změní ho a uloží. Celý postup tvoří jednu transakci: změna se zapíše jako celek. `suspend` dovoluje počkat na disk bez blokování obrazovky.
+`encodeToString` převede stav včetně historie na text a `encodeToByteArray` na bajty pro zápis do souboru. Serializér soubor sám neotevírá; proudy `input` a `output` mu předá DataStore.
 
-## 5. Vytvořte jednu instanci pro aplikaci
+## 5. Přidejte jednoduché repository
+
+**Repository** schová přístup k úložišti. ViewModel pracuje se stavem, aniž by znal JSON nebo umístění souboru.
+
+**Soubor `app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt` – celý obsah:**
+
+<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/CounterRepository.kt -->
+```kotlin
+package cz.utb.ap7mt.counter
+
+import androidx.datastore.core.DataStore
+import kotlinx.coroutines.flow.Flow
+
+class CounterRepository(private val store: DataStore<CounterState>) {
+    val state: Flow<CounterState> = store.data
+
+    suspend fun update(transform: (CounterState) -> CounterState) {
+        store.updateData { current -> transform(current) }
+    }
+}
+```
+
+`state` je **Flow**, zdroj postupně přicházejících stavů. `update` přijme funkci `transform`, například „zvyš hodnotu o jedna“. `updateData` načte aktuální stav, provede změnu a uloží výsledek jako jednu transakci. Souběžné přírůstky se tak neztratí. `suspend` dovoluje počkat na disk bez blokování obrazovky.
+
+## 6. Vytvořte jednu instanci pro aplikaci
 
 **Soubor `app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt` – celý obsah:**
 
@@ -151,16 +187,19 @@ package cz.utb.ap7mt.counter
 
 import android.app.Application
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.dataStore
 
-val Context.counterDataStore by preferencesDataStore(name = "counter")
+val Context.counterDataStore by dataStore(
+    fileName = "counter.json",
+    serializer = CounterStateSerializer,
+)
 
 class CounterApplication : Application() {
     val counterRepository by lazy { CounterRepository(counterDataStore) }
 }
 ```
 
-Řádek s `Context.counterDataStore` patří **mimo třídu**. Pro soubor `counter` vytváříme jedno sdílené úložiště; `lazy` vytvoří repository až při prvním použití.
+Řádek s `Context.counterDataStore` patří **mimo třídu**. `fileName` určuje soubor `counter.json` v interním úložišti aplikace, `serializer` způsob jeho čtení a zápisu. Pro tento soubor vytváříme jedno sdílené úložiště; `lazy` vytvoří repository až při prvním použití.
 
 V `app/src/main/AndroidManifest.xml` přidejte do otevíracího tagu `<application>` atribut:
 
@@ -170,7 +209,7 @@ android:name=".CounterApplication"
 
 Ostatní atributy a obsah manifestu zachovejte. Android tak při startu použije naši třídu `Application`.
 
-## 6. Složte nový ViewModel
+## 7. Složte nový ViewModel
 
 Data nejprve načteme. Při psaní pak měníme obrazovku ihned a požadavky na zápis zpracujeme v pořadí. **Channel** je zde fronta těchto požadavků; potřebujeme ji, aby rychlé klikání nebo psaní nepřeházelo změny.
 
@@ -276,7 +315,7 @@ class CounterViewModel(private val repository: CounterRepository) : ViewModel() 
 
 `change` ihned aktualizuje UI a stejnou změnu pošle do fronty. Dokud probíhá načítání nebo nastala chyba, úpravy nepřijímá. Při chybě zápisu se zahodí čekající operace a nabídne se nové načtení. `CancellationException` se předává dál, aby fungovalo ukončení korutiny. `onCleared` uzavře frontu.
 
-## 7. Připojte obrazovku
+## 8. Připojte obrazovku
 
 V `CounterApp.kt` přidejte nahoru tyto importy:
 
@@ -318,7 +357,7 @@ Uvnitř `Column` zachovejte nadpis a záložky. Původní `if (selectedTab == 0)
 
 **Kontrola:** Spusťte aplikaci. Nejprve krátce načítá, potom dovolí upravovat počítadlo a historii. `CounterScreen`, `HistoryScreen` ani `MainActivity` se v tomto cvičení nemění.
 
-## 8. Ověřte uložení
+## 9. Ověřte uložení
 
 1. Pojmenujte počítadlo „Knihy“, nastavte 3 a uložte snímek.
 2. Do nového formuláře napište „Stránky“ a nastavte 5. Chvíli počkejte na zápis.
@@ -339,4 +378,4 @@ Původní `app/src/test/java/cz/utb/ap7mt/counter/CounterViewModelTest.kt` použ
 
 Před commitem zkontrolujte `git diff`. Neukládejte `local.properties` ani adresáře `build`. Dokážete vysvětlit cestu **tlačítko → ViewModel → repository → DataStore** a odkud se bere stav po startu?
 
-Podrobnosti: [DataStore a transakční zápis](https://developer.android.com/reference/kotlin/androidx/datastore/core/DataStore).
+Podrobnosti: [typovaný DataStore a JSON serializace](https://developer.android.com/topic/libraries/architecture/datastore).
