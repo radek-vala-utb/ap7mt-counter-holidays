@@ -1,5 +1,18 @@
 # Ověření návodů
 
+## Revize CV06 a CV07 pro začátečníky – 27. 11. 2026
+
+CV06 i CV07 nyní začínají kostrou a postupně přidávají vlastnosti, metody a části Compose obrazovky. Importy jsou rozepsané a doplňují se až u prvního použití. CV06 mění jen potřebné řádky konfigurace, Application a záložek; delší testovací výpisy jsou v [doplňku CV06](cv06-testy.md). CV07 podrobněji vysvětluje vztah tabulek, transakci, Flow a obsluhu chyb. Chování aplikace, výukové větve a Preferences DataStore se neměnily.
+
+Oba projekty byly znovu sestaveny z výchozích větví podle všech kroků návodu včetně testovacích doplňků. Kontrola porovnala výsledný kód a konfiguraci s referenčními milníky; připouští pouze formátování, rozepsané importy a jiné umístění stejných lazy vlastností či deklarace init. V CV07 bylo ověřeno také vygenerované schéma Room.
+
+| Návod | Výchozí větev → výsledek | Pokryté změny milníku | Lokální testy | Sestavení, lint a překlad testů pro zařízení |
+| --- | --- | --- | --- | --- |
+| CV06 | `main` → `holidays_api` | 13 souborů | 9 úspěšných | Úspěšné |
+| CV07 | `holidays_api` → `holidays_repository_room` | 14 souborů + generované schéma | 8 úspěšných | Úspěšné |
+
+Příkaz: `./gradlew assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest`. Oba projekty skončily `BUILD SUCCESSFUL` s JDK 25, Gradlem 9.6.0 a SDK 37. Lint nemá chyby, ponechává upozornění původního projektu. Testy na zařízení ani živé online/offline scénáře nebyly při této revizi spuštěny; instrumentační testy byly pouze přeloženy. Níže jsou historické záznamy starších úprav.
+
 ## Aktualizace přiloženého CV5 – 27. 11. 2026
 
 Přiložené CV5 a jeho testovací doplněk byly sjednoceny s prvním repozitářem: používají typovaný DataStore s JSON serializérem. Rekonstrukce v prvním repozitáři prošla sestavením, 7 lokálními testy, lintem a překladem testů pro zařízení. CV5 se realizuje pouze v prvním repozitáři; aplikační kód tohoto druhého repozitáře a postup CV7 se při této změně neměnily.
