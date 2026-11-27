@@ -15,12 +15,14 @@ Příkazy fungují i ve Windows PowerShellu. Pokud už repozitář máte, otevř
 
 `main` obsahuje převzaté počítadlo s historií a DataStore, zatím bez záložky Svátky. Původ kódu je v [ORIGIN.md](ORIGIN.md). Druhá aplikace má vlastní applicationId `cz.utb.ap7mt.counter.holidays`; lze ji instalovat vedle původní a její data jsou oddělená. Historie z první aplikace se automaticky nepřenese.
 
+Odkazy na návody a testovací doplňky vedou na aktuální materiály ve větvi `holidays_repository_room`, takže fungují stejně po přepnutí na kteroukoli výukovou větev.
+
 ## Přehled cvičení
 
 | Návod | Výchozí větev | Referenční řešení | Co přibude |
 | --- | --- | --- | --- |
-| [CV6 – REST API](docs/cv06-holidays-api.md) | `main` | `holidays_api` | Načtení svátků, výběr, odpočet, stavy načítání a chyby. |
-| [CV7 – Repository a Room](docs/cv07-holidays-room.md) | `holidays_api` | `holidays_repository_room` | Cache v databázi a uchování výběru. |
+| [CV6 – REST API](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv06-holidays-api.md) | `main` | `holidays_api` | Načtení svátků, výběr, odpočet, stavy načítání a chyby. |
+| [CV7 – Repository a Room](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv07-holidays-room.md) | `holidays_api` | `holidays_repository_room` | Cache v databázi a uchování výběru. |
 
 V `holidays_api` ViewModel volá API přímo. V `holidays_repository_room` repository obnovuje data do Room a UI je získává z databáze. Historie počítadla nadále zůstává v DataStore; Room obsahuje svátky. Vybrané ID svátku se v poslední větvi ukládá jako drobná preference do DataStore.
 
@@ -28,11 +30,11 @@ V `holidays_api` ViewModel volá API přímo. V `holidays_repository_room` repos
 
 Následující návody jsou přiložené pro kontext, ale jejich výchozí a cílové větve patří do [prvního repozitáře ak7mt-first-counter](https://github.com/radek-vala-utb/ak7mt-first-counter). V tomto repozitáři je nezakládejte z jeho main, který už obsahuje pokročilé počítadlo.
 
-- [CV1 – Compose a stav](docs/cv01-first-counter.md)
-- [CV2 – ViewModel](docs/cv02-viewmodel.md)
-- [CV3 – Historie](docs/cv03-history.md)
-- [CV4 – Záložky](docs/cv04-tabs.md)
-- [CV5 – DataStore](docs/cv05-datastore.md)
+- [CV1 – Compose a stav](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv01-first-counter.md)
+- [CV2 – ViewModel](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv02-viewmodel.md)
+- [CV3 – Historie](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv03-history.md)
+- [CV4 – Záložky](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv04-tabs.md)
+- [CV5 – DataStore](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv05-datastore.md)
 
 ## Jak číst návody a pracovat s kódem
 
@@ -131,7 +133,7 @@ Používáme [OpenHolidays API](https://www.openholidaysapi.org/en/) pro veřejn
 
 V API větvi jsou svátky pouze v paměti. Room větev je umí zobrazit offline až po předchozím úspěšném načtení. Cache nemusí pokrývat nové období navždy, proto obrazovka ukazuje čas aktualizace a případné omezení.
 
-Při potížích otevřete API nejprve v prohlížeči emulátoru. Funkční síť v hostitelském počítači nezaručuje funkční DNS v emulátoru. Při dosavadním ověření měl emulátor problém s překladem adresy API; automatické testy proto používají řízené odpovědi a živé načtení je nutné ověřit zvlášť ve funkční síti.
+Při potížích rozlišujte chybu DNS (`UnknownHostException`) a odmítnutý HTTP požadavek. Při ověření 27. 11. 2026 DNS v emulátoru fungovalo, ale server pro výchozí User-Agent `okhttp/4.12.0` vracel HTTP 418. Proto v CV06 přidáváme `@Headers` s vlastní identifikací `AP7MT-Counter/1.0 (Android; educational project)`; stejný požadavek s touto hlavičkou z počítače vrátil HTTP 200 a 17 svátků. Postup a diagnostika přes Logcat jsou v [CV06](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv06-holidays-api.md). Testy s řízenými odpověďmi samy dostupnost veřejného API neověřují.
 
 Porovnání dvou milníků:
 
@@ -149,14 +151,14 @@ git diff origin/holidays_api..origin/holidays_repository_room -- app gradle
 
 Postupujte po očíslovaných krocích a zastavujte se u průběžných kontrol. Nejdříve zprovozněte ukládání, potom otevřete doplněk s automatickými testy:
 
-- [CV5 – DataStore: postup](docs/cv05-datastore.md) · [testy](docs/cv05-testy.md)
-- [CV6 – REST API: postup](docs/cv06-holidays-api.md) · [testy](docs/cv06-testy.md)
-- [CV7 – Room: postup](docs/cv07-holidays-room.md) · [testy](docs/cv07-testy.md)
+- [CV5 – DataStore: postup](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv05-datastore.md) · [testy](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv05-testy.md)
+- [CV6 – REST API: postup](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv06-holidays-api.md) · [testy](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv06-testy.md)
+- [CV7 – Room: postup](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv07-holidays-room.md) · [testy](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv07-testy.md)
 
 CV5 patří do prvního repozitáře. Room v CV7 ukládá svátky; historie počítadla zůstává v DataStore.
 
 ## Ověření návodů
 
-Kód vložený do návodů byl ověřen rekonstrukcí projektů z jednotlivých kroků. Výsledky: [ověření návodů CV2–CV7](docs/overeni-navodu.md).
+Kód vložený do návodů byl ověřen rekonstrukcí projektů z jednotlivých kroků. Výsledky: [ověření návodů CV2–CV7](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/overeni-navodu.md).
 
-Záznam předchozího ověření aplikace: [OVERENI.md](OVERENI.md).
+Záznam předchozího ověření aplikace: [OVERENI.md](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/OVERENI.md).
