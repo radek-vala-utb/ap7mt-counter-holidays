@@ -25,7 +25,7 @@ Přiložené CV5 a jeho testovací doplněk byly sjednoceny s prvním repozitá�
 
 ## Úprava pro samostatné studium – 27. 11. 2026
 
-Návody CV5 a CV7 jsou rozdělené na menší kroky. Dlouhé třídy se skládají z kostry a metod; konfigurace se doplňuje do existujících souborů. Kompletní automatické testy jsou v doplňcích [CV5](cv05-testy.md) a [CV7](cv07-testy.md). Předchozí záznam níže popisuje starší podobu dokumentace s celými soubory.
+Návody CV5 a CV7 jsou rozdělené na menší kroky. Dlouhé třídy se skládají z kostry a metod; konfigurace se doplňuje do existujících souborů. Kompletní automatické testy jsou v doplňcích [CV5](https://github.com/radek-vala-utb/ap7mt-counter-holidays/blob/holidays_repository_room/docs/cv05-testy.md) a [CV7](cv07-testy.md). Předchozí záznam níže popisuje starší podobu dokumentace s celými soubory.
 
 Z výchozích větví byly v dočasných složkách znovu složeny oba projekty podle nových návodů včetně doplňků. Kontrola zahrnula kostry, vložení metod, dílčí změny konfigurace, úpravu obrazovky/factory a náhradu starých testů. Výsledky odpovídají referenčním větvím (bez ohledu na bílé znaky a pořadí importů či položek závislostí).
 
