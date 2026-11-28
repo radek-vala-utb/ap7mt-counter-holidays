@@ -1,20 +1,12 @@
-# CV7 – Repository pattern a lokální databáze Room
+# CV07 – Svátky dostupné offline (Room)
 
-Ve větvi holidays_api volá ViewModel přímo REST API a seznam svátků má jen v paměti. Nyní před něj vložíme repository, data uložíme do Room a obrazovka bude číst lokální databázi. Po úspěšném online načtení tak bude mít data i při výpadku připojení.
+V CV06 měl ViewModel seznam jen v paměti. Nyní přidáme **cache**, místní kopii ze serveru uloženou do databáze Room. Obrazovka bude číst databázi; síťová obnova změní její obsah. Počítadlo i jeho historie nadále používají Preferences DataStore.
 
-## Cíl cvičení
+## 1. Příprava
 
-- Oddělit datovou vrstvu od ViewModelu pomocí repository.
-- Vytvořit Room entity, DAO a databázi.
-- Pozorovat lokální data přes Flow a obnovovat je jednou transakcí.
-- Uložit vybraný svátek jako drobnou preferenci do DataStore.
-- Ověřit cache, rollback a obrazovku instrumentačními testy.
+Pracujte v repozitáři **ap7mt-counter-holidays**. Výchozí větev: **`holidays_api`**; hotové řešení: **`holidays_repository_room`**. Nejprve spusťte výchozí aplikaci. Nastavení prostředí je v [README](../README.md).
 
-## Příprava a výchozí stav
-
-Pracujte v druhém repozitáři **ap7mt-counter-holidays**. Výchozí větev je **`holidays_api`**, referenční výsledek **`holidays_repository_room`**. Otevřete kořen projektu v Android Studiu, dokončete Gradle Sync a nejprve spusťte výchozí aplikaci. Prostředí a spuštění popisuje [hlavní README](../README.md).
-
-Pokud pokračujete ve vlastním funkčním řešení předchozího cvičení, založte novou větev přímo z něj. Následující příkazy jsou alternativa pro začátek z připravené referenční větve; spouštějte je v terminálu v kořeni správného repozitáře:
+Pokud pokračujete ve vlastním funkčním řešení, založte větev z něj. Pro připravený výchozí stav použijte:
 
 ```bash
 git status
@@ -22,159 +14,87 @@ git switch holidays_api
 git switch -c student/cv07
 ```
 
-Před přepnutím musí být vaše změny uložené v commitu. Pokud pracovní větev už existuje, pokračujte příkazem `git switch student/cv07` bez `-c`. Při čerstvém klonování Git obvykle dohledá výchozí větev na origin; pokud ji nevidí, nejprve spusťte `git fetch origin`.
+Před přepnutím uložte rozpracované změny do commitu. Existující studentskou větev otevřete bez `-c`; chybějící větve načtěte přes `git fetch origin`.
 
-## Jak vkládat kód
+**Jak vkládat kód:** cesty jsou od kořene projektu. Kotlin soubory vytvářejte přes **New → Kotlin Class/File** v balíčku podle řádku `package`. **Kostra** nahradí celý soubor. Další vlastnosti a metody vkládejte před poslední `}` uvedené třídy; označené části mimo třídu patří až za ni. U existujících souborů měňte pouze popsaná místa. Importy přidávejte až u kroku, který je používá. Knihovny doplňujte do existujících sekcí Gradlu a TOML, sekce nevytvářejte podruhé.
 
-Každý blok označený cestou k souboru níže obsahuje **celý výsledný soubor včetně importů**. Existující obsah nahraďte; u nového souboru jej vytvořte. Nevkládejte nové definice pod staré a nevytvářejte další bloky `plugins`, `dependencies` či další třídu se stejným názvem. Části kódu se odkazují jedna na druhou, proto může být rozpracovaný projekt mezi kroky dočasně označen chybami; kompletní sestavení proveďte až po propojení všech částí.
+Mezi navazujícími kroky mohou být červeně označené dosud chybějící metody nebo třídy. Celý projekt sestavte v označených kontrolách. Při skládání vyhledejte v souboru správnou závorku; nevkládejte metodu dovnitř jiné metody.
 
-Kotlin soubory aplikace patří pod `app/src/main/java/cz/utb/ap7mt/counter/`. V Android Studiu použijte na příslušném balíčku **New → Kotlin Class/File** a zvolte soubor. Podbalíčky vytvářejte jako **Package**; řádek `package` v ukázce musí odpovídat umístění. Pokud IDE vygenerovalo prázdnou třídu, nahraďte ji celou. Značka `*` v některých importech zpřístupňuje veřejné názvy z daného balíčku; při kopírování zachovejte uvedené importy.
+Cesta nových dat bude **API → repository → Room → ViewModel → obrazovka**. Repository schová práci se sítí a databází; ViewModel už nemusí znát obě zvlášť.
 
-## Postup
+Pokud začínáte ze starší referenční větve `holidays_api`, zkontrolujte opravu síťového volání z CV06: v `data/remote/HolidayApi.kt` musí být následující import a hlavička. Pokud už je máte, **nevkládejte je znovu**.
 
-1. Nastavte Room, KSP a export schématu.
-2. Vytvořte entity svátků a metadata cache.
-3. Přidejte DAO pro pozorování a transakční změny.
-4. Deklarujte Room databázi.
-5. Navrhněte rozhraní repository a model cache.
-6. Implementujte obnovu dat z API do Room.
-7. Přidejte DataStore preferenci pro vybraný svátek.
-8. Sestavte závislosti v Application.
-9. Upravte ViewModel a jeho factory v Route.
-10. Doplňte testy cache a obrazovky; sestavením vygenerujte schéma.
+Do importů patří:
 
-Následuje podrobná realizace. Po každé části si ověřte její význam; při červeném podtržení rozlišujte chybějící soubor z dalšího kroku a skutečný překlep.
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "ensure-imports"} -->
+```kotlin
+import retrofit2.http.Headers
+```
 
-### Krok 1 – Room a generování kódu
+Přímo nad `@GET("PublicHolidays")` patří:
 
-Nahraďte katalog a modulový build. Původní Retrofit i DataStore zachováme; přibudou závislosti Room a pluginy KSP a Room.
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "ensure-before", "anchor": "    @GET(\"PublicHolidays\")"} -->
+```kotlin
+    @Headers("User-Agent: AP7MT-Counter/1.0 (Android; educational project)")
+```
 
-**Nahraďte celý obsah souboru `gradle/libs.versions.toml`:**
+Hlavička identifikuje naši aplikaci; při ověření odstranila odpověď HTTP 418. Room sám chybu síťového požadavku neřeší.
 
-<!-- source-file: gradle/libs.versions.toml -->
+## 2. Zapojte Room
+
+Do `[libraries]` v `gradle/libs.versions.toml` přidejte:
+
+<!-- edit: {"file": "gradle/libs.versions.toml", "op": "after", "anchor": "[libraries]\n"} -->
 ```toml
-[versions]
-agp = "9.4.1"
-coreKtx = "1.19.0"
-junit = "4.13.2"
-junitVersion = "1.1.5"
-espressoCore = "3.7.0"
-lifecycleRuntimeKtx = "2.11.0"
-activityCompose = "1.13.0"
-kotlin = "2.2.10"
-composeBom = "2026.02.01"
-datastorePreferences = "1.2.1"
-
-[libraries]
 room-runtime = { module = "androidx.room:room-runtime", version = "2.8.5" }
 room-compiler = { module = "androidx.room:room-compiler", version = "2.8.5" }
+```
 
-retrofit = { module = "com.squareup.retrofit2:retrofit", version = "3.0.0" }
-retrofit-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version = "3.0.0" }
+Do `[plugins]` téhož katalogu přidejte:
 
-androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleRuntimeKtx" }
-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.7.3" }
-kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version = "1.9.0" }
-
-androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
-junit = { group = "junit", name = "junit", version.ref = "junit" }
-androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
-androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
-androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
-androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
-androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
-androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
-androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
-androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
-androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
-androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
-androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
-androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
-androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
-
-[plugins]
+<!-- edit: {"file": "gradle/libs.versions.toml", "op": "after", "anchor": "[plugins]\n"} -->
+```toml
 ksp = { id = "com.google.devtools.ksp", version = "2.3.10" }
 room = { id = "androidx.room", version = "2.8.5" }
-
-kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-
-android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ```
 
-**Nahraďte celý obsah souboru `app/build.gradle.kts`:**
+Do `plugins` v `app/build.gradle.kts` přidejte:
 
-<!-- source-file: app/build.gradle.kts -->
+<!-- edit: {"file": "app/build.gradle.kts", "op": "after", "anchor": "plugins {\n"} -->
 ```kotlin
-plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
-}
-android {
-    namespace = "cz.utb.ap7mt.counter"
-    compileSdk { version = release(37) }
-    defaultConfig {
-        applicationId = "cz.utb.ap7mt.counter.holidays"
-        minSdk = 26
-        targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-    buildFeatures { compose = true }
-}
-room { schemaDirectory("$projectDir/schemas") }
-
-dependencies {
-    implementation(libs.room.runtime)
-    ksp(libs.room.compiler)
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.serialization)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.tooling.preview)
-    debugImplementation(libs.androidx.compose.ui.tooling)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.datastore.preferences)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
-}
 ```
 
-Room runtime poskytuje databázové API. Room compiler přes KSP vygeneruje implementace anotovaných tříd a metod. `ksp(libs.room.compiler)` patří do dependencies, alias KSP pluginu do plugins.
+Do `dependencies` stejného souboru přidejte:
 
-`room { schemaDirectory("$projectDir/schemas") }` určuje místo exportu databázového schématu. Z něj se později ověřují migrace. V katalogu jsou verze pinované k výukovému projektu; po úpravě spusťte Sync. Kořenový build soubor se nemění.
+<!-- edit: {"file": "app/build.gradle.kts", "op": "after", "anchor": "dependencies {\n"} -->
+```kotlin
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+```
 
-### Krok 2 – Entity a metadata cache
+Mimo blok `android`, před `dependencies`, přidejte:
 
-Vytvořte balíček `cz.utb.ap7mt.counter.data.local`. Soubor obsahuje dvě databázové entity a jeden model společného výsledku dotazu.
+<!-- edit: {"file": "app/build.gradle.kts", "op": "before", "anchor": "dependencies {"} -->
+```kotlin
+room { schemaDirectory("$projectDir/schemas") }
+```
 
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt`:**
+Runtime poskytuje databázové API. Compiler přes **KSP** vygeneruje implementaci z našich anotací. `schemaDirectory` určí místo exportu popisu tabulek. **Kontrola:** proveďte Sync Now.
 
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt -->
+## 3. Popište tabulky
+
+V balíčku `cz.utb.ap7mt.counter.data.local` vytvořte soubor pro řádek tabulky svátků. `@Entity` určuje tabulku, `@PrimaryKey` jednoznačné ID řádku.
+
+**`app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt` – vytvořte soubor s touto kostrou:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.local
 
-import androidx.room.*
-import cz.utb.ap7mt.counter.ui.holidays.Holiday
-import java.time.LocalDate
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 
 @Entity(tableName = "holidays")
 data class HolidayEntity(
@@ -183,9 +103,30 @@ data class HolidayEntity(
     val date: String,
     val cacheId: Int = 1,
 ) {
-    fun toHoliday() = Holiday(id, name, LocalDate.parse(date))
 }
+```
 
+Do **`HolidayEntity`** přidejte převod řádku na model obrazovky:
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "imports"} -->
+```kotlin
+import cz.utb.ap7mt.counter.ui.holidays.Holiday
+import java.time.LocalDate
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "inside"} -->
+```kotlin
+    fun toHoliday() = Holiday(id, name, LocalDate.parse(date))
+```
+
+Datum v tabulce je text `YYYY-MM-DD`. Při čtení ho převádíme na `LocalDate`, se kterým už umí pracovat odpočet.
+
+**Za třídu, mimo ni**, připojte druhou tabulku:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "append"} -->
+```kotlin
 @Entity(tableName = "holiday_cache")
 data class CacheMetadata(
     @PrimaryKey val id: Int = 1,
@@ -193,7 +134,22 @@ data class CacheMetadata(
     val validTo: String,
     val updatedAt: Long,
 )
+```
 
+`CacheMetadata` má jediný řádek s ID 1: načtené období a čas aktualizace. Rozlišíme tím „ještě nic nenačteno“ od „server úspěšně vrátil prázdný seznam“.
+
+Na konec stejného souboru, opět mimo předchozí třídy, připojte výsledek společného čtení:
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "imports"} -->
+```kotlin
+import androidx.room.Embedded
+import androidx.room.Relation
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayEntity.kt", "op": "append"} -->
+```kotlin
 data class StoredHolidayCache(
     @Embedded val metadata: CacheMetadata,
     @Relation(parentColumn = "id", entityColumn = "cacheId")
@@ -201,31 +157,58 @@ data class StoredHolidayCache(
 )
 ```
 
-`@Entity(tableName = "holidays")` definuje tabulku svátků. `@PrimaryKey` označí jedinečný klíč; použijeme ID ze serveru, ne název ani datum. Datum je v databázi ISO řetězec a `toHoliday()` ho převede zpět na LocalDate.
+`StoredHolidayCache` není tabulka navíc. `@Embedded` vloží metadata do výsledku a `@Relation` k nim přiřadí svátky přes `cacheId`. Všechny svátky této cache mají hodnotu `cacheId = 1`.
 
-`CacheMetadata` obsahuje rozsah načteného období a čas úspěšné aktualizace. V tomto cvičení existuje jediná cache CZ/CS s ID 1. I **prázdná úspěšná odpověď** má metadata: tím ji odlišíme od situace, kdy jsme ještě nic nenačetli.
+## 4. Složte DAO
 
-`StoredHolidayCache` není další tabulka. `@Embedded` do výsledku vloží metadata a `@Relation` připojí položky přes metadata.id a holidays.cacheId. DAO tento složený výsledek načte v transakci. Pro více zemí by bylo potřeba rozšířit identitu cache; nyní učíme jednu pevně danou zemi.
+**DAO** sdružuje operace s tabulkami. SQL `SELECT` čte řádky a `DELETE` je maže. Metody označené `abstract` doplní Room při sestavení.
 
-### Krok 3 – DAO a atomické nahrazení
+**`app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt` – vytvořte soubor s touto kostrou:**
 
-Vytvořte DAO (Data Access Object), tedy rozhraní databázových operací. Zde používáme abstraktní třídu, abychom mohli spojit několik generovaných operací do vlastní metody.
-
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.local
 
-import androidx.room.*
-import kotlinx.coroutines.flow.Flow
+import androidx.room.Dao
 
 @Dao
 abstract class HolidayDao {
+}
+```
+
+**4a. Přidejte čtení:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "imports"} -->
+```kotlin
+import androidx.room.Transaction
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "inside"} -->
+```kotlin
     @Transaction
     @Query("SELECT * FROM holiday_cache WHERE id = 1")
     abstract fun observeCache(): Flow<StoredHolidayCache?>
+```
 
+`Flow` dodá nový výsledek, když se tabulky změní. `null` znamená, že neexistují metadata první úspěšné cache. `@Transaction` zajistí, aby metadata a související svátky pocházely ze stejného okamžiku.
+
+**4b. Přidejte jednotlivé zápisy:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "imports"} -->
+```kotlin
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "inside"} -->
+```kotlin
     @Query("DELETE FROM holidays")
     abstract suspend fun deleteHolidays()
 
@@ -234,29 +217,31 @@ abstract class HolidayDao {
 
     @Upsert
     abstract suspend fun putMetadata(metadata: CacheMetadata)
+```
 
+`suspend` dovoluje čekat na databázi bez blokování UI. `ABORT` odmítne vložení duplicitního ID. `@Upsert` metadata vloží, nebo aktualizuje podle jejich ID.
+
+**4c. Přidejte nahrazení cache jako celku:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDao.kt", "op": "inside"} -->
+```kotlin
     @Transaction
     open suspend fun replaceCache(items: List<HolidayEntity>, metadata: CacheMetadata) {
         deleteHolidays()
         insertHolidays(items)
         putMetadata(metadata)
     }
-}
 ```
 
-`@Query` obsahuje SQL. `observeCache()` vrací Flow: když se dotčená data změní, odběratel dostane nový výsledek. Anotace `@Transaction` zajistí konzistentní načtení metadat i souvisejících svátků.
+Transakce provede smazání, vložení a změnu metadat společně. Pokud některý krok selže, vrátí všechny změny zpět. Nezůstane tedy prázdná databáze po neúspěšném vložení. `open` umožní Room obalit tuto metodu transakcí.
 
-`replaceCache()` smaže dosavadní svátky, vloží nový seznam a aktualizuje metadata v **jediné transakci**. Selhání vložení vrátí i předchozí smazání. `ABORT` při konfliktu neignoruje chybný duplicitní klíč. `@Upsert` vloží metadata nebo aktualizuje existující řádek.
+## 5. Deklarujte databázi
 
-Pouhé opakované přidávání záznamů by nestačilo: v cache by zůstávaly svátky, které API už v aktualizovaném výsledku nevrací. Stejně tak neprovádíme smazání ještě před síťovým požadavkem.
+V témže balíčku vytvořte malou databázovou třídu:
 
-### Krok 4 – Databáze
+**`app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDatabase.kt` – celý obsah:**
 
-Vytvořte deklaraci Room databáze. Instanci zatím nesestavujeme; uděláme to až v Application.
-
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDatabase.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDatabase.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayDatabase.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.local
 
@@ -269,22 +254,19 @@ abstract class HolidayDatabase : RoomDatabase() {
 }
 ```
 
-`@Database` uvádí entity, verzi schématu 1 a požadavek na jeho export. Metoda `holidays()` poskytne DAO. Room doplní implementaci při sestavení přes KSP, proto sami nevytvářejte třídu s příponou `_Impl`.
+Anotace uvádí tabulky a verzi jejich struktury. `holidays()` zpřístupní DAO. Třídu `HolidayDatabase_Impl` sami nepíšeme; vygeneruje ji Room.
 
-Verze zde není verze aplikace ani verze knihovny Room. Změnu struktury tabulek v budoucnu doprovodí zvýšení této hodnoty a migrace. V tomto úvodním příkladu zatím žádnou migraci nepotřebujeme.
+## 6. Popište rozhraní repository
 
-### Krok 5 – Smlouva repository
+Vytvořte balíček `cz.utb.ap7mt.counter.data.repository`. Cache obsahuje seznam a údaj, pro jaké období ho máme uložený.
 
-Vytvořte balíček `cz.utb.ap7mt.counter.data.repository`. Nejprve definujte, jaké operace potřebuje ViewModel, bez detailů Retrofit a Room.
+**`app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt` – vytvořte soubor s touto kostrou:**
 
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.repository
 
 import cz.utb.ap7mt.counter.ui.holidays.Holiday
-import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 data class HolidayCache(
@@ -293,174 +275,312 @@ data class HolidayCache(
     val to: LocalDate,
     val updatedAt: Long,
 ) {
-    fun covers(today: LocalDate) = !from.isAfter(today) && !to.isBefore(LocalDate.of(today.year + 1, 12, 31))
 }
+```
 
+Do **`HolidayCache`** doplňte kontrolu období:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "inside"} -->
+```kotlin
+    fun covers(today: LocalDate) = !from.isAfter(today) && !to.isBefore(LocalDate.of(today.year + 1, 12, 31))
+```
+
+Cache pokrývá požadavek, když začíná nejpozději dnes a končí nejdříve posledním dnem příštího roku.
+
+**Za třídu, mimo ni**, připojte rozhraní:
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
+```kotlin
+import kotlinx.coroutines.flow.Flow
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "append"} -->
+```kotlin
 interface HolidayRepository {
     fun observeHolidays(): Flow<HolidayCache?>
     suspend fun refresh(today: LocalDate)
 }
 ```
 
-`observeHolidays()` poskytuje Flow lokální cache. Hodnota `null` znamená, že dosud není uložený úspěšný výsledek; prázdný seznam uvnitř HolidayCache znamená úspěšně načtené období bez položek.
+Rozhraní je dohoda: umíme sledovat uložené svátky a požádat o jejich obnovu. `HolidayCache?` připouští stav bez dosud načtené cache.
 
-`refresh(today)` obnoví obsah ze sítě. Nevrací seznam přímo do ViewModelu, protože obrazovka má získat změněná data z databázového Flow. `covers(today)` porovná uložený rozsah s aktuálně potřebným obdobím do konce příštího roku.
+## 7. Složte implementaci repository
 
-### Krok 6 – Implementace API → Room
+**`app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt` – vytvořte soubor s touto kostrou:**
 
-Vytvořte konkrétní implementaci repository. Závislosti api, dao a clock přijímá konstruktorem.
-
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.repository
 
-import cz.utb.ap7mt.counter.data.local.*
+import cz.utb.ap7mt.counter.data.local.HolidayDao
 import cz.utb.ap7mt.counter.data.remote.HolidayApi
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
 import java.time.Clock
-import java.time.LocalDate
 
 class DefaultHolidayRepository(
     private val api: HolidayApi,
     private val dao: HolidayDao,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : HolidayRepository {
-    private val refreshLock = Mutex()
+}
+```
 
+Konstruktor dostane API pro síť, DAO pro databázi a hodiny pro čas aktualizace. Přidejte vlastnost, která zabrání souběžným obnovám:
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+```kotlin
+import kotlinx.coroutines.sync.Mutex
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+```kotlin
+    private val refreshLock = Mutex()
+```
+
+`Mutex` je zámek. Druhý pokus o obnovu skončí, pokud už jeden požadavek běží.
+
+**7a. Přidejte čtení uložených dat:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+```kotlin
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+```kotlin
     override fun observeHolidays() = dao.observeCache().map { cache ->
         cache?.let {
-            HolidayCache(it.holidays.map { row -> row.toHoliday() },
-                LocalDate.parse(it.metadata.validFrom), LocalDate.parse(it.metadata.validTo), it.metadata.updatedAt)
+            HolidayCache(
+                it.holidays.map { row -> row.toHoliday() },
+                LocalDate.parse(it.metadata.validFrom),
+                LocalDate.parse(it.metadata.validTo),
+                it.metadata.updatedAt,
+            )
         }
     }
+```
 
+`map` převádí databázový výsledek na `HolidayCache`. `cache?.let` provede převod jen pro existující cache; proměnná `it` uvnitř označuje tento výsledek, `row` jeden řádek svátku.
+
+**7b. Přidejte obnovu:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+```kotlin
+import cz.utb.ap7mt.counter.data.local.HolidayEntity
+import cz.utb.ap7mt.counter.data.local.CacheMetadata
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+```kotlin
     override suspend fun refresh(today: LocalDate) {
         if (!refreshLock.tryLock()) return
         try {
             val end = LocalDate.of(today.year + 1, 12, 31)
-            // Network and validation happen BEFORE changing the database.
             val holidays = api.holidays(today.toString(), end.toString()).map { it.toHoliday() }
             require(holidays.map { it.id }.distinct().size == holidays.size) { "Duplicitní ID svátku" }
             val rows = holidays.filter { !it.date.isBefore(today) && !it.date.isAfter(end) }
                 .map { HolidayEntity(it.id, it.name, it.date.toString()) }
-            dao.replaceCache(rows, CacheMetadata(validFrom = today.toString(), validTo = end.toString(), updatedAt = clock.millis()))
+            dao.replaceCache(
+                rows,
+                CacheMetadata(
+                    validFrom = today.toString(),
+                    validTo = end.toString(),
+                    updatedAt = clock.millis(),
+                ),
+            )
         } finally { refreshLock.unlock() }
     }
-}
 ```
 
-Při pozorování převedeme databázový výsledek na HolidayCache, který neobsahuje Room anotace. Při obnově proběhne tento sled:
+Nejprve stáhneme a ověříme odpověď, potom připravíme řádky a zavoláme transakci. Při chybě sítě zůstává databáze beze změny. Kontrola ID odmítne duplicity a filtr ponechá jen požadované období. `finally` uvolní zámek i po chybě.
 
-1. `tryLock()` zabrání souběžné obnově v jedné instanci repository.
-2. Z dneška vypočítáme konec období.
-3. Stáhneme a převedeme API odpověď, ověříme jedinečnost ID.
-4. Připravíme databázové řádky v požadovaném intervalu.
-5. Jediná DAO transakce nahradí položky i metadata.
-6. DAO Flow oznámí změnu ViewModelu.
+## 8. Zapamatujte výběr svátku
 
-`finally` uvolní Mutex při úspěchu i chybě. Pokud síť nebo převod selže před transakcí, stará data zůstávají nedotčená. Chybu necháme vystoupat do ViewModelu, aby ji zobrazil. Formát DTO, databázová entita a model pro UI mají odlišné úlohy, proto mezi nimi používáme převod.
+Jedno vybrané ID uložíme do již existujícího Preferences DataStore. Použijeme jiný klíč než počítadlo, jeho data tím nepřepíšeme.
 
-### Krok 7 – Vybraný svátek jako preference
+**`app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt` – vytvořte soubor s touto kostrou:**
 
-V balíčku data.local vytvořte malou třídu pro vybrané ID. Samotné svátky patří do Room; toto je pouze uživatelská volba.
-
-**Vytvořte nový soubor `app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.data.local
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.*
-import kotlinx.coroutines.flow.map
+import androidx.datastore.preferences.core.Preferences
 
 class HolidayPreferences(private val store: DataStore<Preferences>) {
+}
+```
+
+Přidejte klíč a čtení jeho hodnoty:
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt", "op": "imports"} -->
+```kotlin
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.map
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt", "op": "inside"} -->
+```kotlin
     private val selectedKey = stringPreferencesKey("selected_holiday_id")
     val selectedId = store.data.map { it[selectedKey] }
-    suspend fun select(id: String) { store.edit { it[selectedKey] = id } }
-}
 ```
 
-Použijeme již existující DataStore, ale nový klíč `selected_holiday_id`. `store.edit` mění pouze tento klíč a nezasahuje do JSON počítadla. `selectedId` je Flow načtené preference; pokud klíč chybí, vrací null.
+`selectedId` je Flow s aktuální volbou. Pokud klíč ještě neexistuje, dostaneme `null`.
 
-Při neplatném nebo minulém uloženém ID model pro UI vybere nejbližší dostupný svátek. Automatický fallback není stejný jako další ruční výběr; do preference zapisujeme při explicitním `select(id)`.
+Přidejte zápis nové volby:
 
-### Krok 8 – Sestavení závislostí v Application
+Nejprve doplňte k importům na začátku souboru:
 
-Nahraďte Application novou verzí. Manifest už tuto třídu registruje z předchozích cvičení a není potřeba jej znovu upravovat.
-
-**Nahraďte celý obsah souboru `app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt`:**
-
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt", "op": "imports"} -->
 ```kotlin
-package cz.utb.ap7mt.counter
-
-import android.app.Application
-import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
-
-val Context.counterDataStore by preferencesDataStore(name = "counter")
-
-class CounterApplication : Application() {
-    val holidayApi by lazy { cz.utb.ap7mt.counter.data.remote.createHolidayApi() }
-    private val holidayDatabase by lazy {
-        androidx.room.Room.databaseBuilder(this, cz.utb.ap7mt.counter.data.local.HolidayDatabase::class.java, "holidays.db").build()
-    }
-    val holidayRepository: cz.utb.ap7mt.counter.data.repository.HolidayRepository by lazy {
-        cz.utb.ap7mt.counter.data.repository.DefaultHolidayRepository(holidayApi, holidayDatabase.holidays())
-    }
-    val holidayPreferences by lazy { cz.utb.ap7mt.counter.data.local.HolidayPreferences(counterDataStore) }
-    val counterRepository by lazy { CounterRepository(counterDataStore) }
-}
+import androidx.datastore.preferences.core.edit
 ```
 
-`Room.databaseBuilder` vytvoří databázi pojmenovanou `holidays.db`. Vlastnost je lazy, takže jde o jednu instanci na Application. Repository dostane API a DAO, HolidayPreferences dostane stejný DataStore jako počítadlo.
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/local/HolidayPreferences.kt", "op": "inside"} -->
+```kotlin
+    suspend fun select(id: String) { store.edit { it[selectedKey] = id } }
+```
 
-To je jednoduché ruční předávání závislostí. Žádná obrazovka databázi sama neotvírá. `holidayRepository` je deklarováno typem rozhraní, ale za ním je konkrétní DefaultHolidayRepository. CounterRepository se nemění a historie počítadla se v tomto cvičení do Room nepřesouvá.
+`edit` zapíše změnu jedné preference. Její odběr pak oznámí nové ID ViewModelu.
 
-### Krok 9 – ViewModel čte databázi
+## 9. Propojte závislosti v Application
 
-Nahraďte HolidayViewModel a Route. HolidayScreen, Holiday.kt, DTO, Retrofit klient a CounterApp z CV6 zůstávají beze změny.
+V existující třídě `CounterApplication` ponechte `holidayApi`, `counterRepository` i deklaraci DataStore mimo třídu. Postupně doplňte tyto **tři vlastnosti dovnitř třídy**, vždy před její poslední `}`.
 
-**Nahraďte celý obsah souboru `app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt`:**
+**9a. Jedna databáze pro aplikaci:**
 
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt -->
+Nejprve doplňte k importům v `CounterApplication.kt`:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "imports"} -->
+```kotlin
+import androidx.room.Room
+import cz.utb.ap7mt.counter.data.local.HolidayDatabase
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "inside"} -->
+```kotlin
+    private val holidayDatabase by lazy {
+        Room.databaseBuilder(this, HolidayDatabase::class.java, "holidays.db").build()
+    }
+```
+
+`databaseBuilder` určí typ databáze a soubor `holidays.db`. `lazy` ji vytvoří až při prvním použití.
+
+**9b. Repository dostane API a DAO této databáze:**
+
+Nejprve doplňte k importům v `CounterApplication.kt`:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "imports"} -->
+```kotlin
+import cz.utb.ap7mt.counter.data.repository.HolidayRepository
+import cz.utb.ap7mt.counter.data.repository.DefaultHolidayRepository
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "inside"} -->
+```kotlin
+    val holidayRepository: HolidayRepository by lazy {
+        DefaultHolidayRepository(holidayApi, holidayDatabase.holidays())
+    }
+```
+
+Rozhraní umožní ViewModelu používat repository bez znalosti konkrétního způsobu uložení.
+
+**9c. Čtení a zápis výběru použije existující DataStore:**
+
+Nejprve doplňte k importům v `CounterApplication.kt`:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "imports"} -->
+```kotlin
+import cz.utb.ap7mt.counter.data.local.HolidayPreferences
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "inside"} -->
+```kotlin
+    val holidayPreferences by lazy { HolidayPreferences(counterDataStore) }
+```
+
+Databázi nevytváříme při vykreslení obrazovky. **Kontrola:** spusťte `./gradlew assembleDebug` (Windows `.\gradlew.bat assembleDebug`). Obrazovka zatím používá původní ViewModel, ale Room už musí vygenerovat databázi a schéma v `app/schemas/`. Schéma nevytvářejte ručně; patří do Gitu.
+
+## 10. Složte ViewModel nad databází
+
+Nahraďte dosavadní ViewModel touto kostrou. Místo přímého API nyní přijímá repository a uložený výběr.
+
+**`app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt` – vytvořte soubor s touto kostrou:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "write"} -->
 ```kotlin
 package cz.utb.ap7mt.counter.ui.holidays
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import cz.utb.ap7mt.counter.data.local.HolidayPreferences
 import cz.utb.ap7mt.counter.data.repository.HolidayRepository
-import cz.utb.ap7mt.counter.data.repository.HolidayCache
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 import java.time.Clock
-import java.time.LocalDate
 
 class HolidayViewModel(
     private val repository: HolidayRepository,
     private val preferences: HolidayPreferences,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
+}
+```
+
+**10a. Přidejte vlastnosti:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "imports"} -->
+```kotlin
+import cz.utb.ap7mt.counter.data.repository.HolidayCache
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
     private val mutableUi = MutableStateFlow(HolidayUiState(today = LocalDate.now(clock)))
     val ui = mutableUi.asStateFlow()
     private var cache: HolidayCache? = null
     private var observation: Job? = null
+```
 
-    init { observe() }
+`cache` si pamatuje poslední data pro kontrolu období. `observation` uchová běžící odběr, aby šel při opakování ukončit. Stav `ui` má stejný význam jako v CV06.
 
+**10b. Přidejte sledování databáze a preference:**
+
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "imports"} -->
+```kotlin
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+```
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
     private fun observe() {
         observation?.cancel()
         observation = viewModelScope.launch {
             try {
-                // Wait for BOTH database and saved selection, avoiding an initial reset.
-                combine(repository.observeHolidays(), preferences.selectedId) { data, selected -> data to selected }
+                combine(
+                    repository.observeHolidays(),
+                    preferences.selectedId,
+                ) { data, selected -> data to selected }
                     .collect { (data, selected) ->
                         cache = data
                         mutableUi.update { it.copy(
@@ -476,6 +596,23 @@ class HolidayViewModel(
             }
         }
     }
+```
+
+`combine` počká na první hodnotu obou zdrojů a pak reaguje na změnu kteréhokoli z nich. `collect` promítne výsledek do stavu obrazovky. `orEmpty()` pro chybějící cache vrátí prázdný seznam. Při novém spuštění odběru předchozí práci zrušíme.
+
+Výraz `coverageWarning = data != null && !data.covers(it.today)` čteme: „cache existuje **a zároveň** nepokrývá požadované období“. `&&` znamená současné splnění obou podmínek a `!` obrací výsledek kontroly `covers`. Pak bude příznak `true` a obrazovka z CV06 zobrazí text „Uložená data nepokrývají celé požadované období. Připojte se a obnovte je.“ Uložené svátky přitom zůstanou dostupné. Pokud cache neexistuje, příznak zůstane `false`; prázdný stav a případnou chybu řeší jiné části UI. Samotné `false` tedy nezaručuje, že máme aktuální data.
+
+Teprve nyní přidejte inicializaci, která odběr spustí při vytvoření ViewModelu:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
+    init { observe() }
+```
+
+**10c. Přidejte reakci na otevření a změnu dne:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
     fun onVisible() {
         updateToday()
         refresh()
@@ -486,6 +623,14 @@ class HolidayViewModel(
         mutableUi.update { it.copy(today = today, coverageWarning = cache?.covers(today) == false) }
         if (changed && cache?.covers(today) != true) refresh()
     }
+```
+
+Při otevření zkusíme obnovu. Při změně dne zkontrolujeme, zda uložené období ještě stačí; případně požádáme o nová data.
+
+**10d. Přidejte uložení volby:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
     fun select(id: String) {
         viewModelScope.launch {
             try {
@@ -497,6 +642,14 @@ class HolidayViewModel(
             }
         }
     }
+```
+
+Metoda zapisuje jen ID. Nový výběr se dostane do UI přes sledovaný DataStore, nikoli ručním přepisem seznamu.
+
+**10e. Přidejte obnovu:**
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt", "op": "inside"} -->
+```kotlin
     fun refresh() {
         if (ui.value.refreshing) return
         if (observation?.isActive != true) observe()
@@ -514,298 +667,42 @@ class HolidayViewModel(
             }
         }
     }
-}
 ```
 
-**Nahraďte celý obsah souboru `app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayRoute.kt`:**
+`refresh` už nevolá HTTP přímo: požádá repository. Seznam nepřiřazuje, jeho nová hodnota přijde z Room. Při chybě zůstává uložený obsah a přibude zpráva. `loading` označuje první čtení, `refreshing` síťovou obnovu; `finally` ji vždy ukončí.
 
-<!-- source-file: app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayRoute.kt -->
+## 11. Upravte factory v Route
+
+V `ui/holidays/HolidayRoute.kt` nahraďte `initializer { HolidayViewModel(app.holidayApi) }` tímto:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayRoute.kt", "op": "replace", "old": "initializer { HolidayViewModel(app.holidayApi) }"} -->
 ```kotlin
-package cz.utb.ap7mt.counter.ui.holidays
-
-import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import cz.utb.ap7mt.counter.CounterApplication
-import kotlinx.coroutines.delay
-import java.time.Duration
-import java.time.ZonedDateTime
-
-@Composable
-fun HolidayRoute() {
-    val app = LocalContext.current.applicationContext as CounterApplication
-    val model: HolidayViewModel = viewModel(factory = viewModelFactory {
-        initializer { HolidayViewModel(app.holidayRepository, app.holidayPreferences) }
-    })
-    val ui by model.ui.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.onVisible() }
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, model) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                model.updateToday()
-                val now = ZonedDateTime.now()
-                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-                delay(Duration.between(now, midnight).toMillis().coerceAtLeast(1000))
-            }
-        }
-    }
-    HolidayScreen(ui, model::select, model::refresh)
-}
+initializer { HolidayViewModel(app.holidayRepository, app.holidayPreferences) }
 ```
 
-ViewModel už nedostává HolidayApi, ale HolidayRepository a HolidayPreferences. V Route proto upravíme factory, aby obě závislosti předala.
+Factory předá nové závislosti. Zbytek Route, obrazovka, DTO i API zůstávají stejné. **Kontrola:** sestavte a spusťte aplikaci. Po online načtení se má nově ukazovat čas uložení.
 
-`combine(repository.observeHolidays(), preferences.selectedId)` počká na hodnotu obou zdrojů a potom reaguje na změnu kteréhokoliv. Tím nevyhodnocujeme uložený výběr před prvním načtením cache i preference. `collect` promítá data do UI; při smazání/aktualizaci databáze nepotřebujeme ručně kopírovat výsledek API.
+## 12. Ověřte offline provoz
 
-`onVisible()` aktualizuje dnešek a zkusí obnovu. Při otevření tak lze nejdříve zobrazit cache a následně nová data. `refresh()` pouze vyvolá repository; nepřiřazuje seznam z HTTP odpovědi. Při chybě zůstane dostupný uložený obsah a přibude zpráva. Příznak `coverageWarning` upozorní, pokud uložený rozsah nestačí pro aktuálně požadované období.
+1. Online načtěte seznam a vyberte jiný svátek. Počkejte na uložení.
+2. V nastavení Androidu zvolte **Vynutit ukončení**, vypněte síť a spusťte aplikaci ikonou.
+3. Seznam a výběr se obnoví z disku. Obnova může hlásit chybu, ale cache nesmí zmizet.
+4. Zapněte síť a opakovaně obnovte seznam. Nesmějí přibývat duplicity.
 
-`select(id)` zapisuje volbu do DataStore. Odběr preference pak oznámí změnu UI. `updateToday()` přepočítává kalendářní den a při změně dne s nedostatečnou cache požádá o obnovu. Otočení ani rekompozice nevytvářejí nové databázové instance.
+Nově nainstalovaná aplikace offline žádné svátky nemá. Starší cache nemusí pokrývat nové období; proto ukazujeme čas a případné upozornění. Otočení displeje samo o sobě uložení na disk neověří.
 
-**Průběžná kontrola:** Proveďte Sync a sestavení. Po online načtení má obrazovka navíc ukazovat čas uložení. Při následném výpadku zůstanou položky dostupné.
+Podle [testovacího doplňku CV07](cv07-testy.md) přidejte testy cache a **odstraňte pouze původní `HolidayViewModelTest.kt`** — používá starý konstruktor s API. Ostatní testy zachovejte. Doplněk ověřuje také vrácení transakce po chybě vložení.
 
-### Krok 10 – Testy cache a obrazovky
-
-Přidejte dva testy do `app/src/androidTest`. Místo skutečného veřejného serveru používají řízené vstupy. Původní lokální HolidayViewModelTest z CV6 následně odstraňte podle pokynů níže; ostatní lokální testy zůstávají.
-
-**Vytvořte nový soubor `app/src/androidTest/java/cz/utb/ap7mt/counter/HolidayRepositoryTest.kt`:**
-
-<!-- source-file: app/src/androidTest/java/cz/utb/ap7mt/counter/HolidayRepositoryTest.kt -->
-```kotlin
-package cz.utb.ap7mt.counter
-
-import androidx.room.Room
-import androidx.test.platform.app.InstrumentationRegistry
-import cz.utb.ap7mt.counter.data.local.*
-import cz.utb.ap7mt.counter.data.remote.*
-import cz.utb.ap7mt.counter.data.repository.*
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import org.junit.Assert.*
-import org.junit.Test
-import java.time.LocalDate
-import java.util.UUID
-
-class HolidayRepositoryTest {
-    private val today = LocalDate.parse("2026-10-15")
-    private class FakeApi : HolidayApi {
-        var fail = false
-        var response = listOf(HolidayDto("id", "2026-10-28", listOf(HolidayNameDto("CS", "Svátek"))))
-        override suspend fun holidays(from: String, to: String, country: String, language: String): List<HolidayDto> {
-            if (fail) throw java.io.IOException("offline")
-            return response
-        }
-    }
-
-    @Test fun cacheSurvivesRestartFailureAndRemovesStaleRows() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "test-${UUID.randomUUID()}.db"
-        var database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-        val api = FakeApi()
-        try {
-            var repository = DefaultHolidayRepository(api, database.holidays())
-            assertNull(repository.observeHolidays().first())
-            api.fail = true
-            assertTrue(runCatching { repository.refresh(today) }.isFailure)
-            assertNull(repository.observeHolidays().first())
-            api.fail = false
-            repository.refresh(today); repository.refresh(today)
-            assertEquals(1, repository.observeHolidays().first()!!.holidays.size)
-            database.close()
-            database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-            repository = DefaultHolidayRepository(api, database.holidays())
-            api.fail = true
-            assertTrue(runCatching { repository.refresh(today) }.isFailure)
-            assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)
-            api.fail = false
-            api.response = listOf(HolidayDto("id", "invalid", emptyList()))
-            assertTrue(runCatching { repository.refresh(today) }.isFailure)
-            assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)
-            api.response = emptyList()
-            repository.refresh(today)
-            val empty = repository.observeHolidays().first()!!
-            assertTrue(empty.holidays.isEmpty())
-            assertTrue(empty.covers(today))
-            assertFalse(empty.covers(LocalDate.parse("2027-01-01")))
-        } finally {
-            database.close()
-            context.deleteDatabase(name)
-        }
-    }
-
-    @Test fun failedInsertRollsBackDeletion() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val database = Room.inMemoryDatabaseBuilder(context, HolidayDatabase::class.java).build()
-        try {
-            val dao = database.holidays()
-            val metadata = CacheMetadata(validFrom = "2026-10-15", validTo = "2027-12-31", updatedAt = 42)
-            val original = HolidayEntity("original", "Původní", "2026-10-28")
-            dao.replaceCache(listOf(original), metadata)
-            val duplicate = HolidayEntity("same", "Nový", "2026-11-17")
-            assertTrue(runCatching { dao.replaceCache(listOf(duplicate, duplicate), metadata.copy(updatedAt = 99)) }.isFailure)
-            val retained = dao.observeCache().first()!!
-            assertEquals(listOf(original), retained.holidays)
-            assertEquals(42L, retained.metadata.updatedAt)
-        } finally { database.close() }
-    }
-}
-```
-
-**Vytvořte nový soubor `app/src/androidTest/java/cz/utb/ap7mt/counter/HolidayScreenTest.kt`:**
-
-<!-- source-file: app/src/androidTest/java/cz/utb/ap7mt/counter/HolidayScreenTest.kt -->
-```kotlin
-package cz.utb.ap7mt.counter
-
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
-import cz.utb.ap7mt.counter.ui.holidays.*
-import org.junit.Rule
-import org.junit.Test
-import org.junit.Assert.*
-import java.time.LocalDate
-
-class HolidayScreenTest {
-    @get:Rule val compose = createComposeRule()
-
-    @Test fun showsCountdownAndForwardsSelection() {
-        val today = LocalDate.parse("2026-10-15")
-        var selected: String? = null
-        compose.setContent {
-            MaterialTheme {
-                HolidayScreen(HolidayUiState(today = today, holidays = listOf(
-                    Holiday("one", "První", today.plusDays(1)), Holiday("two", "Druhý", today.plusDays(3)),
-                ), loading = false), { selected = it }, {})
-            }
-        }
-        compose.onNodeWithText("Zbývá dnů: 1").assertIsDisplayed()
-        compose.onNodeWithText("18. 10. 2026 – Druhý").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals("two", selected) }
-    }
-}
-```
-
-HolidayRepositoryTest používá skutečnou Room databázi. První scénář ověřuje prázdný začátek, chybu bez cache, opakované načtení bez duplicit, zavření a znovuotevření souboru, výpadek API i neplatné datum při již existujících datech. Nakonec ověří, že úspěšná prázdná odpověď vymaže staré položky, ale zachová metadata pokrytí.
-
-Druhý scénář záměrně vloží duplicitní primární klíč do transakce. Očekává chybu a kontroluje, že starý řádek i metadata zůstaly zachované. Tím skutečně ověřuje rollback, nikoliv pouze volání pomocné metody.
-
-HolidayScreenTest vykreslí obrazovku se dvěma svátky, ověří odpočet a klikne na druhou volbu. `performScrollTo()` zpřístupní prvek, který může být níže v seznamu. Callback si test zaznamená do proměnné a zkontroluje předané ID.
-
-Testy nevypínají Wi-Fi a nepotřebují online server; chybu sítě vytváří FakeApi. Skutečné online načtení je samostatný ruční scénář.
-
-## Odstranění nahrazených testů
-
-Následující testy patří ke starému rozhraní. Nové testy uvedené výše je nahrazují, proto tyto původní soubory **odstraňte** (Delete v IDE). Nemažte celý adresář testů:
-
-- `app/src/test/java/cz/utb/ap7mt/counter/HolidayViewModelTest.kt`
-
-<!-- delete-file: app/src/test/java/cz/utb/ap7mt/counter/HolidayViewModelTest.kt -->
-
-Pokud starý test ponecháte, může volat konstruktor nebo metody, které už neexistují, a blokovat testovací sestavení.
-
-## Ověření aplikace
-
-Po dokončení všech kroků spusťte aplikaci přes Run. Vyzkoušejte tyto situace v uvedeném pořadí:
-
-| Akce | Očekávaný výsledek |
-| --- | --- |
-| První spuštění bez připojení a bez dřívější cache | Chyba s nabídkou obnovy; žádné smyšlené svátky. |
-| Úspěšně načíst online a vybrat jiný svátek | Zobrazí se uložený seznam, datum aktualizace a nový výběr. |
-| Vynutit ukončení, odpojit síť a znovu spustit | Dostupná cache i uložená volba se načtou; obnova může hlásit chybu. |
-| Opakovaně obnovit stejná data | Nevzniknou duplicitní položky. |
-| Neúspěšná obnova | Původní cache zůstává. |
-| Vyzkoušet úspěšnou prázdnou odpověď testem | Staré řádky zmizí, metadata zachovají informaci o úspěšném načtení. |
-| Spustit test rollbacku | Selhání vložení vrátí i smazání a změnu metadat. |
-
-### Sestavení a testy
-
-Příkazy patří do kořene projektu, vedle `gradlew` a `gradlew.bat`.
-
-macOS / Linux:
+V kořeni projektu spusťte:
 
 ```bash
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-Windows PowerShell:
+Ve Windows použijte `.\gradlew.bat` se stejnými úlohami. Testy Room potřebují emulátor: spusťte také `./gradlew connectedDebugAndroidTest`. Samotné `assembleDebugAndroidTest` ověří jen jejich překlad.
 
-```powershell
-.\gradlew.bat assembleDebug testDebugUnitTest lintDebug
-```
+Pokud chybí `HolidayDatabase_Impl`, zkontrolujte KSP, `ksp(libs.room.compiler)` a první chybu sestavení. Pokud po chybě sítě zmizí data, ověřte pořadí stažení → převod → transakce.
 
-`assembleDebug` vytváří debug APK, `testDebugUnitTest` spouští lokální testy na počítači a `lintDebug` hledá problémy statickou analýzou. Očekávejte `BUILD SUCCESSFUL`; samotné sestavení neověřuje ruční scénáře. Lokální testy najdete v `app/src/test`, report v `app/build/reports/tests/testDebugUnitTest/index.html`. U testu lze v Android Studiu použít také zelenou šipku vedle jeho názvu.
+Před commitem zkontrolujte `git diff`, včetně vygenerovaného schématu. Neukládejte `local.properties` ani `build`. Dokážete popsat, odkud UI získá data po online načtení a po spuštění offline?
 
-Toto cvičení přidává i testy v `app/src/androidTest`. Spusťte emulátor nebo připojte testovací zařízení a proveďte:
-
-```bash
-./gradlew connectedDebugAndroidTest
-```
-
-Ve Windows použijte `.\gradlew.bat connectedDebugAndroidTest`. Tyto testy používají Android: v CV5 skutečnou obrazovku, v CV7 také Room databázi. Zelené lokální testy nejsou náhradou za jejich spuštění.
-
-### Vygenerované schéma databáze
-
-Po prvním úspěšném sestavení najdete soubor:
-
-```text
-app/schemas/cz.utb.ap7mt.counter.data.local.HolidayDatabase/1.json
-```
-
-Tento JSON **nevytvářejte ručně** a nekopírujte jej z výsledného návodu; vytvoří jej Room compiler podle vašich entit. Otevřete jej a najděte obě tabulky, jejich sloupce a primární klíče. Schéma patří do Gitu, na rozdíl od výstupů v `app/build`. Pozdější změny tabulek porovnávejte proti této verzi a řešte migrací, nikoliv automatickým smazáním uživatelské databáze.
-
-### Jak chápat offline režim
-
-Cache může pomoci až po alespoň jednom úspěšném načtení. Nově nainstalovaná aplikace offline nemá odkud získat svátky. Také starší cache nemusí pokrývat celý nový požadovaný interval; aplikace proto ukazuje čas aktualizace a případné upozornění. Chyba obnovy není důvod zobrazovat staré údaje jako čerstvě ověřené.
-
-## Nejčastější problémy
-
-| Problém | Kontrola nebo oprava |
-| --- | --- |
-| Chybí HolidayDatabase_Impl | Ověřte KSP plugin, ksp(room-compiler), anotaci @Database a chyby prvního sestavení. |
-| Room nelze otevřít | Databázi vytvářejte jednou v Application; nepovolujte main-thread queries jako obcházení asynchronních operací. |
-| UI nereaguje na nové záznamy | Sledujte observeCache Flow a collectAsStateWithLifecycle; refresh sám data do UI nepřiřazuje. |
-| Po výpadku zmizí cache | Nemažte ji před API požadavkem; replaceCache volejte až po úspěšném převodu. |
-| Volba po startu působí prázdně | Načítejte preference i cache přes combine před vyhodnocením výběru. |
-| Starý HolidayViewModelTest nejde přeložit | Odstraňte jej: používal konstruktor s přímým HolidayApi. |
-
-## Samostatná práce
-
-Doplňte test, v němž API vrátí existující ID svátku s novým názvem. Po refresh musí být v databázi jeden aktualizovaný záznam. Bonus: navrhněte migraci při přidání podpory další země; současně změňte identitu a rozsah cache.
-
-## Kontrolní seznam a uložení do Gitu
-
-- [ ] Začal/a jsem ze správného výchozího milníku a pracuji ve vlastní větvi.
-- [ ] Vytvořil/a jsem všechny uvedené soubory v příslušných balíčcích.
-- [ ] Dokážu vysvětlit, která část vlastní stav a jak se změna dostane na obrazovku.
-- [ ] Vyzkoušel/a jsem uvedené ruční scénáře, včetně chybových a hraničních situací.
-- [ ] Sestavení, lokální testy a lint skončily bez chyb; případné instrumentační testy jsem spustil/a zvlášť.
-- [ ] Do commitu nepřidávám `local.properties`, `build` ani nastavení IDE.
-
-```bash
-git status
-git diff
-git add app gradle build.gradle.kts
-git commit -m "Dokonci CV7: Repository pattern a lokální databáze Room"
-git status
-```
-
-Před `git add` ověřte, že změny patří k tomuto cvičení. Příkaz zahrnuje také odstraněné testy v `app`; adresáře build zůstávají ignorované. Referenční změny lze prohlédnout bez přepnutí větve:
-
-```bash
-git diff origin/holidays_api..origin/holidays_repository_room -- app gradle
-```
-
-Případné rozšíření ze samostatné práce uložte do dalšího commitu, aby bylo zřejmé, co tvoří základní řešení.
-
-## Dokumentace
-
-- [Room – lokální databáze](https://developer.android.com/training/data-storage/room)
-- [Datová vrstva Android](https://developer.android.com/topic/architecture/data-layer)
+Podrobnosti: [Room](https://developer.android.com/training/data-storage/room), [asynchronní dotazy](https://developer.android.com/training/data-storage/room/async-queries).
