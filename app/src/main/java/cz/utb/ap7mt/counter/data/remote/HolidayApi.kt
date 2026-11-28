@@ -6,10 +6,12 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 interface HolidayApi {
+    @Headers("User-Agent: AP7MT-Counter/1.0 (Android; educational project)")
     @GET("PublicHolidays")
     suspend fun holidays(
         @Query("validFrom") from: String,
