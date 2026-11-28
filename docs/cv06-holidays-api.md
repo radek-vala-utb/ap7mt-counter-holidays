@@ -104,6 +104,10 @@ data class HolidayUiState(
 }
 ```
 
+`val coverageWarning: Boolean = false` je příznak pro zobrazení upozornění na **nedostatečný rozsah uložených dat**. `val` označuje vlastnost stavu, `Boolean` dovoluje hodnoty `true` a `false` a `= false` nastavuje výchozí hodnotu: upozornění se nezobrazuje. Hodnota `true` obrazovce říká, aby upozornění zobrazila. Nový stav s jinou hodnotou později vytvoříme pomocí `copy(...)`.
+
+V CV06 příznak zůstává `false`, protože svátky ještě neukládáme do databáze. V CV07 jej ViewModel nastaví na `true`, pokud uložená cache nepokrývá celé požadované období od dneška do konce příštího roku. Například máme svátky jen do konce roku 2027, ale aplikace už požaduje i rok 2028. Uložený seznam můžeme dál zobrazovat, uživatel ale dostane upozornění, aby data obnovil.
+
 Před poslední `}` **třídy `HolidayUiState`** vložte odvozené vlastnosti:
 
 <!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/Holiday.kt", "op": "inside"} -->
@@ -177,11 +181,13 @@ Nejprve doplňte k importům na začátku souboru:
 <!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "imports"} -->
 ```kotlin
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Query
 ```
 
 <!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "inside"} -->
 ```kotlin
+    @Headers("User-Agent: AP7MT-Counter/1.0 (Android; educational project)")
     @GET("PublicHolidays")
     suspend fun holidays(
         @Query("validFrom") from: String,
@@ -192,6 +198,8 @@ import retrofit2.http.Query
 ```
 
 `@GET` určuje cestu a `@Query` názvy parametrů URL. `suspend` dovoluje čekat na síť bez blokování obrazovky. Výsledkem je seznam DTO.
+
+`@Headers` přidá k požadavku HTTP hlavičku. **`User-Agent` říká serveru, která aplikace požadavek posílá.** Používáme vlastní označení výukové aplikace. Při ověření server odmítal výchozí označení `okhttp/4.12.0` odpovědí **HTTP 418**; s uvedeným označením aplikace stejný požadavek vrátil **HTTP 200** a seznam svátků. Chyba tedy nemusí znamenat nefunkční internet. Hlavičku ponechte i při pokračování do CV07.
 
 **Za rozhraní, mimo něj**, připojte vytvoření klienta:
 
@@ -654,6 +662,23 @@ Indexy začínají nulou, proto třetí záložka používá `2`. Původní obra
 4. Vynuceně ukončete aplikaci a spusťte ji offline: svátky se znovu nenačtou, protože je zatím neukládáme na disk.
 
 Přidejte [testy výpočtů a síťových stavů](cv06-testy.md). Testy používají řízené odpovědi; skutečné připojení ověřuje až ruční zkouška. Při potížích otevřete API v prohlížeči emulátoru — funkční internet na počítači nezaručuje funkční síť emulátoru.
+
+### Když se svátky nenačtou
+
+Pokud API funguje v prohlížeči, ale aplikace hlásí chybu, zkontrolujte nejprve `@Headers` z kroku 5. **HTTP 418** v našem ověření souviselo s výchozím User-Agent, zatímco `UnknownHostException` označuje problém s překladem adresy. Tyto příčiny mají odlišné řešení.
+
+Pro zjištění původní výjimky můžete **dočasně při ladění** ve ViewModelu nahradit `catch (_: Exception)` následující větví. Předem přidejte import `android.util.Log`; větev pro `CancellationException` ponechte před ní:
+
+```kotlin
+} catch (error: Exception) {
+    Log.e("HolidayApi", "Načtení svátků selhalo", error)
+    mutableUi.update {
+        it.copy(error = "Svátky se nepodařilo načíst. Zkuste Obnovit.")
+    }
+}
+```
+
+V Android Studiu otevřete **Logcat**, vyberte spuštěnou aplikaci a vyhledejte `HolidayApi`. Záznam ukáže skutečný typ chyby; uživateli dál zobrazujeme krátkou srozumitelnou zprávu.
 
 V kořeni projektu spusťte:
 

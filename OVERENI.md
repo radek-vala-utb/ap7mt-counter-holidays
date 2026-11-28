@@ -19,3 +19,9 @@ Pokryté chování: kalendářní odpočet včetně změny času a přelomu roku
 Veřejné OpenHolidays API z hostitelského počítače úspěšně vrátilo 19 českých svátků pro období 2026-10-15 až 2027-12-31. V emulátoru selhává DNS: `UnknownHostException: Unable to resolve host "openholidaysapi.org"`; stejné selhání potvrzuje `adb shell ping`. Aplikace zobrazuje chybu a nabízí obnovu.
 
 Úspěšné živé načtení ze sítě přímo v emulátoru proto není ověřeno. Po obnovení síťového/DNS připojení emulátoru otevřete Svátky → Obnovit, zvolte jiný svátek a znovu spusťte aplikaci. Automatické testy používají řízené API a jejich výsledek nezávisí na této síťové překážce.
+
+## Doplnění síťové diagnostiky – 27. 11. 2026
+
+DNS v připojeném emulátoru fungovalo a aplikace měla udělené oprávnění INTERNET. Jednorázový instrumentační test přímo nad API klientem nainstalované aplikace zjistil `retrofit2.HttpException: HTTP 418`; tělo odpovědi bylo prázdné. Dřívější problém DNS tedy nebyl příčinou tohoto selhání.
+
+Porovnání stejné URL z počítače potvrdilo odmítání User-Agent `okhttp/4.12.0` (HTTP 418), zatímco vlastní identifikace `AP7MT-Counter/1.0 (Android; educational project)` dostala HTTP 200 a 17 položek pro 2026-11-27 až 2027-12-31. Proto byla identifikace doplněna anotací `@Headers` k metodě Retrofit. Diagnostický test byl následně z emulátoru odstraněn; nainstalovaná aplikace ani její data se nepřepisovaly.

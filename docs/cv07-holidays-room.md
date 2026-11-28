@@ -22,6 +22,24 @@ Mezi navazujícími kroky mohou být červeně označené dosud chybějící met
 
 Cesta nových dat bude **API → repository → Room → ViewModel → obrazovka**. Repository schová práci se sítí a databází; ViewModel už nemusí znát obě zvlášť.
 
+Pokud začínáte ze starší referenční větve `holidays_api`, zkontrolujte opravu síťového volání z CV06: v `data/remote/HolidayApi.kt` musí být následující import a hlavička. Pokud už je máte, **nevkládejte je znovu**.
+
+Do importů patří:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "ensure-imports"} -->
+```kotlin
+import retrofit2.http.Headers
+```
+
+Přímo nad `@GET("PublicHolidays")` patří:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/remote/HolidayApi.kt", "op": "ensure-before", "anchor": "    @GET(\"PublicHolidays\")"} -->
+```kotlin
+    @Headers("User-Agent: AP7MT-Counter/1.0 (Android; educational project)")
+```
+
+Hlavička identifikuje naši aplikaci; při ověření odstranila odpověď HTTP 418. Room sám chybu síťového požadavku neřeší.
+
 ## 2. Zapojte Room
 
 Do `[libraries]` v `gradle/libs.versions.toml` přidejte:
@@ -581,6 +599,8 @@ import kotlinx.coroutines.launch
 ```
 
 `combine` počká na první hodnotu obou zdrojů a pak reaguje na změnu kteréhokoli z nich. `collect` promítne výsledek do stavu obrazovky. `orEmpty()` pro chybějící cache vrátí prázdný seznam. Při novém spuštění odběru předchozí práci zrušíme.
+
+Výraz `coverageWarning = data != null && !data.covers(it.today)` čteme: „cache existuje **a zároveň** nepokrývá požadované období“. `&&` znamená současné splnění obou podmínek a `!` obrací výsledek kontroly `covers`. Pak bude příznak `true` a obrazovka z CV06 zobrazí text „Uložená data nepokrývají celé požadované období. Připojte se a obnovte je.“ Uložené svátky přitom zůstanou dostupné. Pokud cache neexistuje, příznak zůstane `false`; prázdný stav a případnou chybu řeší jiné části UI. Samotné `false` tedy nezaručuje, že máme aktuální data.
 
 Teprve nyní přidejte inicializaci, která odběr spustí při vytvoření ViewModelu:
 

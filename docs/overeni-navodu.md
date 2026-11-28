@@ -1,5 +1,11 @@
 # Ověření návodů
 
+## Oprava User-Agent v API klientu – 27. 11. 2026
+
+CV06 přidává před prvním použitím import `retrofit2.http.Headers` a anotaci s vlastní identifikací aplikace. CV07 obsahuje stejnou opravu pro studenty začínající ze starší větve `holidays_api`; už existující import ani anotace se nevkládají podruhé. Doplněna je diagnostika původní výjimky v Logcat a vysvětlení rozdílu HTTP 418 oproti chybě DNS. Referenční `HolidayApi.kt` používá stejnou hlavičku jako návod.
+
+Oba projekty byly znovu zrekonstruovány podle návodů a prošly `assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest`: CV06 má 9 a CV07 8 úspěšných lokálních testů. Instrumentační testy byly při této změně pouze přeloženy. Živá síťová diagnostika před touto opravou je samostatně zaznamenána v [OVERENI.md](../OVERENI.md); nepotvrzuje spuštění opraveného APK v emulátoru.
+
 ## Revize CV06 a CV07 pro začátečníky – 27. 11. 2026
 
 CV06 i CV07 nyní začínají kostrou a postupně přidávají vlastnosti, metody a části Compose obrazovky. Importy jsou rozepsané a doplňují se až u prvního použití. CV06 mění jen potřebné řádky konfigurace, Application a záložek; delší testovací výpisy jsou v [doplňku CV06](cv06-testy.md). CV07 podrobněji vysvětluje vztah tabulek, transakci, Flow a obsluhu chyb. Chování aplikace, výukové větve a Preferences DataStore se neměnily.
