@@ -16,4 +16,6 @@ data class HolidayCache(
 interface HolidayRepository {
     fun observeHolidays(): Flow<HolidayCache?>
     suspend fun refresh(today: LocalDate)
+    fun observeSelectedHolidayId(): Flow<String?>
+    suspend fun selectHoliday(id: String)
 }

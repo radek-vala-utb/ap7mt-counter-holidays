@@ -1,5 +1,6 @@
 package cz.utb.ap7mt.counter
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import cz.utb.ap7mt.counter.data.local.*
@@ -9,6 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
@@ -26,23 +28,31 @@ class HolidayRepositoryTest {
     @Test fun cacheSurvivesRestartFailureAndRemovesStaleRows() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-${UUID.randomUUID()}.db"
+        val preferencesFile = File(context.cacheDir, "$name.preferences_pb")
+        val storeJob = SupervisorJob()
+        val preferences = HolidayPreferences(
+            PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + storeJob)) { preferencesFile }
+        )
         var database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
         val api = FakeApi()
         try {
-            var repository = DefaultHolidayRepository(api, database.holidays())
+            var repository = DefaultHolidayRepository(api, database.holidays(), preferences)
             assertNull(repository.observeHolidays().first())
+            assertNull(repository.observeSelectedHolidayId().first())
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertNull(repository.observeHolidays().first())
             api.fail = false
             repository.refresh(today); repository.refresh(today)
             assertEquals(1, repository.observeHolidays().first()!!.holidays.size)
+            repository.selectHoliday("id")
             database.close()
             database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-            repository = DefaultHolidayRepository(api, database.holidays())
+            repository = DefaultHolidayRepository(api, database.holidays(), preferences)
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)
+            assertEquals("id", repository.observeSelectedHolidayId().first())
             api.fail = false
             api.response = listOf(HolidayDto("id", "invalid", emptyList()))
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
@@ -56,6 +66,8 @@ class HolidayRepositoryTest {
         } finally {
             database.close()
             context.deleteDatabase(name)
+            storeJob.cancelAndJoin()
+            preferencesFile.delete()
         }
     }
 

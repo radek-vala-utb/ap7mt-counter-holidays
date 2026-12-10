@@ -2,7 +2,6 @@ package cz.utb.ap7mt.counter.ui.holidays
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cz.utb.ap7mt.counter.data.local.HolidayPreferences
 import cz.utb.ap7mt.counter.data.repository.HolidayRepository
 import cz.utb.ap7mt.counter.data.repository.HolidayCache
 import kotlinx.coroutines.CancellationException
@@ -14,7 +13,6 @@ import java.time.LocalDate
 
 class HolidayViewModel(
     private val repository: HolidayRepository,
-    private val preferences: HolidayPreferences,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
     private val mutableUi = MutableStateFlow(HolidayUiState(today = LocalDate.now(clock)))
@@ -29,7 +27,10 @@ class HolidayViewModel(
         observation = viewModelScope.launch {
             try {
                 // Wait for BOTH database and saved selection, avoiding an initial reset.
-                combine(repository.observeHolidays(), preferences.selectedId) { data, selected -> data to selected }
+                combine(
+                    repository.observeHolidays(),
+                    repository.observeSelectedHolidayId(),
+                ) { data, selected -> data to selected }
                     .collect { (data, selected) ->
                         cache = data
                         mutableUi.update { it.copy(
@@ -58,7 +59,7 @@ class HolidayViewModel(
     fun select(id: String) {
         viewModelScope.launch {
             try {
-                preferences.select(id)
+                repository.selectHoliday(id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
