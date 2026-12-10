@@ -47,7 +47,7 @@ class HolidayRepositoryTest {
         var database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
         val api = FakeApi()
         try {
-            var repository = DefaultHolidayRepository(api, database.holidays(), preferences)
+            var repository = HolidayRepository(api, database.holidays(), preferences)
             assertNull(repository.observeHolidays().first())
             assertNull(repository.observeSelectedHolidayId().first())
             api.fail = true
@@ -59,7 +59,7 @@ class HolidayRepositoryTest {
             repository.selectHoliday("id")
             database.close()
             database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-            repository = DefaultHolidayRepository(api, database.holidays(), preferences)
+            repository = HolidayRepository(api, database.holidays(), preferences)
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)
@@ -145,7 +145,7 @@ Testy nevypínají Wi-Fi a nepotřebují online server; chybu sítě vytváří 
 
 ## Odstranění nahrazených testů
 
-Následující testy patří ke starému rozhraní. Nové testy uvedené výše je nahrazují, proto tyto původní soubory **odstraňte** (Delete v IDE). Nemažte celý adresář testů:
+Původní test používá konstruktor ViewModelu z CV06. Po přidání nových testů **odstraňte pouze tento soubor** (Delete v IDE).
 
 - `app/src/test/java/cz/utb/ap7mt/counter/HolidayViewModelTest.kt`
 

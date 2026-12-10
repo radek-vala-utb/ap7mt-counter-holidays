@@ -36,7 +36,7 @@ class HolidayRepositoryTest {
         var database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
         val api = FakeApi()
         try {
-            var repository = DefaultHolidayRepository(api, database.holidays(), preferences)
+            var repository = HolidayRepository(api, database.holidays(), preferences)
             assertNull(repository.observeHolidays().first())
             assertNull(repository.observeSelectedHolidayId().first())
             api.fail = true
@@ -48,7 +48,7 @@ class HolidayRepositoryTest {
             repository.selectHoliday("id")
             database.close()
             database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-            repository = DefaultHolidayRepository(api, database.holidays(), preferences)
+            repository = HolidayRepository(api, database.holidays(), preferences)
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)

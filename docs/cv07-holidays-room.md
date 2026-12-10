@@ -258,7 +258,7 @@ abstract class HolidayDatabase : RoomDatabase() {
 
 Anotace uvádí tabulky a verzi jejich struktury. `holidays()` zpřístupní DAO. Třídu `HolidayDatabase_Impl` sami nepíšeme; vygeneruje ji Room.
 
-## 6. Popište rozhraní repository
+## 6. Popište obsah cache
 
 Vytvořte balíček `cz.utb.ap7mt.counter.data.repository`. Cache obsahuje seznam a údaj, pro jaké období ho máme uložený.
 
@@ -288,27 +288,6 @@ Do **`HolidayCache`** doplňte kontrolu období:
 ```
 
 Cache pokrývá požadavek, když začíná nejpozději dnes a končí nejdříve posledním dnem příštího roku.
-
-**Za třídu, mimo ni**, připojte rozhraní:
-
-Nejprve doplňte k importům na začátku souboru:
-
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
-```kotlin
-import kotlinx.coroutines.flow.Flow
-```
-
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "append"} -->
-```kotlin
-interface HolidayRepository {
-    fun observeHolidays(): Flow<HolidayCache?>
-    suspend fun refresh(today: LocalDate)
-    fun observeSelectedHolidayId(): Flow<String?>
-    suspend fun selectHoliday(id: String)
-}
-```
-
-Rozhraní nabízí čtyři operace. `observeHolidays()` sleduje cache a `refresh(today)` žádá o její obnovu. `observeSelectedHolidayId()` sleduje uložené ID a `selectHoliday(id)` uloží novou volbu. Hodnota `null` znamená, že cache nebo uložená volba zatím chybí.
 
 ## 7. Zapamatujte výběr svátku
 
@@ -359,27 +338,30 @@ import androidx.datastore.preferences.core.edit
     suspend fun select(id: String) { store.edit { it[selectedKey] = id } }
 ```
 
-`edit` zapíše nové ID do DataStore. Repository v dalším kroku zpřístupní čtení a zápis prostřednictvím svého rozhraní.
+`edit` zapíše nové ID do DataStore. Repository v dalším kroku zpřístupní čtení i zápis ViewModelu.
 
-## 8. Složte implementaci repository
+## 8. Složte repository
 
-**`app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt` – vytvořte soubor s touto kostrou:**
+**`app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt` – na konec souboru za `HolidayCache` přidejte třídu `HolidayRepository`.**
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "write"} -->
+Nejprve doplňte k importům na začátku souboru:
+
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
 ```kotlin
-package cz.utb.ap7mt.counter.data.repository
-
 import cz.utb.ap7mt.counter.data.local.HolidayDao
 import cz.utb.ap7mt.counter.data.local.HolidayPreferences
 import cz.utb.ap7mt.counter.data.remote.HolidayApi
 import java.time.Clock
+```
 
-class DefaultHolidayRepository(
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "append"} -->
+```kotlin
+class HolidayRepository(
     private val api: HolidayApi,
     private val dao: HolidayDao,
     private val preferences: HolidayPreferences,
     private val clock: Clock = Clock.systemDefaultZone(),
-) : HolidayRepository {
+) {
 }
 ```
 
@@ -387,12 +369,12 @@ Konstruktor dostane API pro síť, DAO pro databázi, `HolidayPreferences` pro u
 
 Nejprve doplňte k importům na začátku souboru:
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
 ```kotlin
 import kotlinx.coroutines.sync.Mutex
 ```
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "inside"} -->
 ```kotlin
     private val refreshLock = Mutex()
 ```
@@ -403,15 +385,15 @@ import kotlinx.coroutines.sync.Mutex
 
 Nejprve doplňte k importům na začátku souboru:
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
 ```kotlin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.LocalDate
 ```
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "inside"} -->
 ```kotlin
-    override fun observeHolidays() = dao.observeCache().map { cache ->
+    fun observeHolidays(): Flow<HolidayCache?> = dao.observeCache().map { cache ->
         cache?.let {
             HolidayCache(
                 it.holidays.map { row -> row.toHoliday() },
@@ -429,15 +411,15 @@ import java.time.LocalDate
 
 Nejprve doplňte k importům na začátku souboru:
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "imports"} -->
 ```kotlin
 import cz.utb.ap7mt.counter.data.local.HolidayEntity
 import cz.utb.ap7mt.counter.data.local.CacheMetadata
 ```
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "inside"} -->
 ```kotlin
-    override suspend fun refresh(today: LocalDate) {
+    suspend fun refresh(today: LocalDate) {
         if (!refreshLock.tryLock()) return
         try {
             val end = LocalDate.of(today.year + 1, 12, 31)
@@ -461,23 +443,16 @@ Nejprve stáhneme a ověříme odpověď, potom připravíme řádky a zavoláme
 
 **8c. Připojte čtení a zápis výběru:**
 
-Nejprve doplňte k importům na začátku souboru:
-
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "imports"} -->
+<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/HolidayRepository.kt", "op": "inside"} -->
 ```kotlin
-import kotlinx.coroutines.flow.Flow
-```
+    fun observeSelectedHolidayId(): Flow<String?> = preferences.selectedId
 
-<!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/data/repository/DefaultHolidayRepository.kt", "op": "inside"} -->
-```kotlin
-    override fun observeSelectedHolidayId(): Flow<String?> = preferences.selectedId
-
-    override suspend fun selectHoliday(id: String) {
+    suspend fun selectHoliday(id: String) {
         preferences.select(id)
     }
 ```
 
-Repository předá operace s výběrem třídě `HolidayPreferences`. ViewModel bude používat pouze metody rozhraní `HolidayRepository`.
+`HolidayRepository` poskytuje ViewModelu čtyři metody pro sledování seznamu, obnovu, čtení výběru a jeho uložení. Práci s uloženým výběrem předává třídě `HolidayPreferences`.
 
 ## 9. Propojte závislosti v Application
 
@@ -523,23 +498,22 @@ Nejprve doplňte k importům v `CounterApplication.kt`:
 <!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "imports"} -->
 ```kotlin
 import cz.utb.ap7mt.counter.data.repository.HolidayRepository
-import cz.utb.ap7mt.counter.data.repository.DefaultHolidayRepository
 ```
 
 <!-- edit: {"file": "app/src/main/java/cz/utb/ap7mt/counter/CounterApplication.kt", "op": "inside"} -->
 ```kotlin
-    val holidayRepository: HolidayRepository by lazy {
-        DefaultHolidayRepository(holidayApi, holidayDatabase.holidays(), holidayPreferences)
+    val holidayRepository by lazy {
+        HolidayRepository(holidayApi, holidayDatabase.holidays(), holidayPreferences)
     }
 ```
 
-Rozhraní umožní ViewModelu používat repository bez znalosti konkrétního způsobu uložení.
+Repository drží zdroje dat ve svých soukromých vlastnostech. ViewModel používá jeho veřejné metody.
 
 Databázi nevytváříme při vykreslení obrazovky. **Kontrola:** spusťte `./gradlew assembleDebug` (Windows `.\gradlew.bat assembleDebug`). Obrazovka zatím používá původní ViewModel, ale Room už musí vygenerovat databázi a schéma v `app/schemas/`. Schéma nevytvářejte ručně; patří do Gitu.
 
 ## 10. Složte ViewModel nad repository
 
-Nahraďte dosavadní ViewModel touto kostrou. Pro seznam svátků, obnovu i uložený výběr používá jedno rozhraní `HolidayRepository`.
+Nahraďte dosavadní ViewModel touto kostrou. Pro seznam svátků, obnovu i uložený výběr používá třídu `HolidayRepository`.
 
 **`app/src/main/java/cz/utb/ap7mt/counter/ui/holidays/HolidayViewModel.kt` – vytvořte soubor s touto kostrou:**
 

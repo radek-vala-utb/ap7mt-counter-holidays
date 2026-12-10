@@ -1680,7 +1680,7 @@ html>body{padding:0}</style>
     <div data-direct-source hidden></div>
     <div class="holiday-edge" data-part="repoLink"><b aria-hidden="true">↕</b><span>↓ obnova a změna výběru · ↑ seznam a vybrané ID</span></div>
     <div class="holiday-node" data-part="repo">
-      <strong>Repository</strong><small>HolidayRepository ← DefaultHolidayRepository</small>
+      <strong>Repository</strong><small>HolidayRepository</small>
     </div>
     <div class="holiday-sources">
       <div class="holiday-source">
@@ -1830,13 +1830,13 @@ loading = false</code></pre></div></li>
         detail: "Složte HolidayScreen, v HolidayRoute připojte akce a stav a přidejte záložku. Ověřte online načtení, výběr a odpočet." },
       { title: "CV07 §2–5 · Room", show: [...cv06, "room"], active: ["room"],
         detail: "Přidejte Room a KSP, pak entity a metadata, HolidayDao a HolidayDatabase. DAO umí sledovat cache a nahradit ji v jedné transakci." },
-      { title: "CV07 §6–7 · Rozhraní a DataStore", show: [...cv06, "repo", "room", "prefsWire", "prefs"], active: ["repo", "prefs"],
-        detail: "Napište smlouvu HolidayRepository pro seznam i výběr. Potom připravte HolidayPreferences pro čtení a zápis ID do DataStore." },
-      { title: "CV07 §8–9 · Implementace a Application", show: [...cv06, "repo", "roomLink", "room", "prefsWire", "prefsLink", "prefs", "wiring"], active: ["repo", "roomLink", "prefsLink", "wiring"],
-        wiring: "CounterApplication sestaví DefaultHolidayRepository z HolidayApi, HolidayDao a HolidayPreferences.",
-        detail: "Složte repository a jeho závislosti. Ověřte sestavení a schéma Room. ViewModel v této fázi stále používá API z CV06." },
+      { title: "CV07 §6–7 · Cache a DataStore", show: [...cv06, "room", "prefsWire", "prefs"], active: ["room", "prefs"],
+        detail: "Popište seznam a metadata v HolidayCache. Potom připravte HolidayPreferences pro čtení a zápis ID do DataStore." },
+      { title: "CV07 §8–9 · Repository a Application", show: [...cv06, "repo", "roomLink", "room", "prefsWire", "prefsLink", "prefs", "wiring"], active: ["repo", "roomLink", "prefsLink", "wiring"],
+        wiring: "CounterApplication sestaví HolidayRepository z HolidayApi, HolidayDao a HolidayPreferences.",
+        detail: "Vytvořte třídu HolidayRepository a zapojte její tři zdroje. Ověřte sestavení a schéma Room. ViewModel v této fázi stále používá API z CV06." },
       { title: "CV07 §10–11 · Přepojení ViewModelu", show: built, active: ["vm", "repoLink", "repo", "prefsLink"],
-        detail: "Factory předá ViewModelu HolidayRepository. ViewModel z něj odebírá seznam i vybrané ID a přes totéž rozhraní ukládá změny výběru." },
+        detail: "Factory předá ViewModelu HolidayRepository. ViewModel z něj odebírá seznam i vybrané ID a voláním selectHoliday(id) ukládá změny výběru." },
       { title: "CV07 §12 · Ověření offline", show: built, active: ["room", "prefs", "ui"],
         detail: "Nejdřív úspěšně načtěte data a změňte výběr. Vynuťte ukončení, vypněte síť a spusťte aplikaci znovu. Zkontrolujte seznam i vybrané ID." }
     ],
@@ -1846,7 +1846,7 @@ loading = false</code></pre></div></li>
       { title: "ViewModel žádá o obnovu", active: ["vm", "repoLink", "repo"], edge: ["repoLink", "↓", "refresh(today)"],
         detail: "ViewModel volá HolidayRepository.refresh(today). Obnovený seznam získá ze sledovaného Flow." },
       { title: "Repository zavolá API", active: ["repo", "apiLink", "api"], edge: ["apiLink", "↓", "GET PublicHolidays"],
-        detail: "DefaultHolidayRepository požádá přes HolidayApi o české svátky od dneška do konce příštího roku." },
+        detail: "HolidayRepository požádá přes HolidayApi o české svátky od dneška do konce příštího roku." },
       { title: "Retrofit předá DTO", active: ["api", "apiLink", "repo"], edge: ["apiLink", "↑", "List<HolidayDto>"],
         detail: "Retrofit deserializuje JSON. Repository použije toHoliday(), zkontroluje duplicity a omezí svátky na požadované období." },
       { title: "Zápis do Room", active: ["repo", "roomLink", "room"], edge: ["roomLink", "↓", "replaceCache()"],
@@ -1876,9 +1876,9 @@ loading = false</code></pre></div></li>
       { title: "Kliknutí na svátek", active: ["ui", "uiLink", "vm"], edge: ["uiLink", "↓", "onSelect(id)"],
         detail: "HolidayScreen předá ID vybraného svátku. HolidayRoute nasměruje akci na HolidayViewModel.select(id)." },
       { title: "ViewModel předá ID repository", active: ["vm", "repoLink", "repo"], edge: ["repoLink", "↓", "selectHoliday(id)"],
-        detail: "ViewModel zavolá selectHoliday(id) na rozhraní HolidayRepository." },
+        detail: "ViewModel zavolá selectHoliday(id) na třídě HolidayRepository." },
       { title: "Zápis do DataStore", active: ["repo", "prefsLink", "prefs"], edge: ["prefsLink", "↓", "HolidayPreferences.select(id)"],
-        detail: "DefaultHolidayRepository deleguje zápis na HolidayPreferences. Ta v DataStore upraví klíč selected_holiday_id." },
+        detail: "HolidayRepository deleguje zápis na HolidayPreferences. Ta v DataStore upraví klíč selected_holiday_id." },
       { title: "DataStore vydá nové ID", active: ["prefs", "prefsLink", "repo"], edge: ["prefsLink", "↑", "selectedId"],
         detail: "HolidayPreferences vystaví změnu jako Flow a repository poskytne stejný proud metodou observeSelectedHolidayId()." },
       { title: "Nové ID dorazí do ViewModelu", active: ["repo", "repoLink", "vm"], edge: ["repoLink", "↑", "Flow<String?>"],
