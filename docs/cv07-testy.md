@@ -11,6 +11,7 @@ Přidejte dva testy do `app/src/androidTest`. Místo skutečného veřejného se
 ```kotlin
 package cz.utb.ap7mt.counter
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import cz.utb.ap7mt.counter.data.local.*
@@ -20,6 +21,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
@@ -37,23 +39,31 @@ class HolidayRepositoryTest {
     @Test fun cacheSurvivesRestartFailureAndRemovesStaleRows() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-${UUID.randomUUID()}.db"
+        val preferencesFile = File(context.cacheDir, "$name.preferences_pb")
+        val storeJob = SupervisorJob()
+        val preferences = HolidayPreferences(
+            PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + storeJob)) { preferencesFile }
+        )
         var database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
         val api = FakeApi()
         try {
-            var repository = DefaultHolidayRepository(api, database.holidays())
+            var repository = HolidayRepository(api, database.holidays(), preferences)
             assertNull(repository.observeHolidays().first())
+            assertNull(repository.observeSelectedHolidayId().first())
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertNull(repository.observeHolidays().first())
             api.fail = false
             repository.refresh(today); repository.refresh(today)
             assertEquals(1, repository.observeHolidays().first()!!.holidays.size)
+            repository.selectHoliday("id")
             database.close()
             database = Room.databaseBuilder(context, HolidayDatabase::class.java, name).build()
-            repository = DefaultHolidayRepository(api, database.holidays())
+            repository = HolidayRepository(api, database.holidays(), preferences)
             api.fail = true
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
             assertEquals("id", repository.observeHolidays().first()!!.holidays.single().id)
+            assertEquals("id", repository.observeSelectedHolidayId().first())
             api.fail = false
             api.response = listOf(HolidayDto("id", "invalid", emptyList()))
             assertTrue(runCatching { repository.refresh(today) }.isFailure)
@@ -67,6 +77,8 @@ class HolidayRepositoryTest {
         } finally {
             database.close()
             context.deleteDatabase(name)
+            storeJob.cancelAndJoin()
+            preferencesFile.delete()
         }
     }
 
@@ -123,7 +135,7 @@ class HolidayScreenTest {
 }
 ```
 
-HolidayRepositoryTest používá skutečnou Room databázi. První scénář ověřuje prázdný začátek, chybu bez cache, opakované načtení bez duplicit, zavření a znovuotevření souboru, výpadek API i neplatné datum při již existujících datech. Nakonec ověří, že úspěšná prázdná odpověď vymaže staré položky, ale zachová metadata pokrytí.
+HolidayRepositoryTest používá skutečnou Room databázi. První scénář ověřuje prázdný začátek, chybu bez cache, opakované načtení bez duplicit, zavření a znovuotevření souboru, výpadek API i neplatné datum při již existujících datech. V odděleném testovacím DataStore také uloží výběr přes repository a po znovuvytvoření repository a výpadku API přečte stejné ID. Nakonec ověří, že úspěšná prázdná odpověď vymaže staré položky, ale zachová metadata pokrytí.
 
 Druhý scénář záměrně vloží duplicitní primární klíč do transakce. Očekává chybu a kontroluje, že starý řádek i metadata zůstaly zachované. Tím skutečně ověřuje rollback, nikoliv pouze volání pomocné metody.
 
@@ -133,7 +145,7 @@ Testy nevypínají Wi-Fi a nepotřebují online server; chybu sítě vytváří 
 
 ## Odstranění nahrazených testů
 
-Následující testy patří ke starému rozhraní. Nové testy uvedené výše je nahrazují, proto tyto původní soubory **odstraňte** (Delete v IDE). Nemažte celý adresář testů:
+Původní test používá konstruktor ViewModelu z CV06. Po přidání nových testů **odstraňte pouze tento soubor** (Delete v IDE).
 
 - `app/src/test/java/cz/utb/ap7mt/counter/HolidayViewModelTest.kt`
 
